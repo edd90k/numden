@@ -2,6 +2,16 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.1.7 — 2026-12-22
+
+- Added a **Timeline** chart to the dashboard showing **turnover, expenses
+  and left over** across the selected reporting period.
+- Uses daily buckets for short periods (up to ~2 months, e.g. Last 30 days)
+  and monthly buckets for longer periods (This year, UK tax year, All time).
+- Responsive inline SVG chart with y-axis money labels, x-axis dates/month
+  labels, per-point hover tooltips, series legend and an empty-state message.
+- Timeline totals match the dashboard period summary.
+
 ## 0.1.6 — 2026-12-22
 
 - Added a prominent **UK focus and responsibility notice** across the app,

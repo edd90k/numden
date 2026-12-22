@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.1.6 adds a UK-focus and responsibility disclaimer, selectable market/tax profiles (UK sole trader default, custom flat-rate estimate with allowance, or profit &amp; loss only for Generic, US, Canada, EU, Australia and New Zealand), and warnings that orders, imports, totals and tax estimates must be checked by the user.</p>
+        <p>NumDen 0.1.7 adds a dashboard timeline chart showing turnover, expenses and left over across the selected period (daily for short ranges, monthly for longer ranges).</p>
       </description>
     </release>
   </releases>

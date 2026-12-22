@@ -26,8 +26,10 @@ cloud service, telemetry or subscription.
 - **Expenses** — materials, equipment, packaging, platform + shipping,
   marketing and other costs, editable categories, vendors, notes and invoice
   attachments.
-- **Dashboard & Ledger** — turnover, expenses, left over and payment summary;
-  search and filter everything, with CSV export and custom date ranges.
+- **Dashboard & Ledger** — turnover, expenses, left over, payment summary and
+  a timeline chart of turnover, expenses and left over over the selected
+  period (daily or monthly); search and filter everything, with CSV export and
+  custom date ranges.
 - **Payments & payouts** — import Shopify/Etsy payment and payout rows, or
   record money received in your bank with **+ Add payout**. Only bank payouts
   count as received cash.
@@ -211,17 +213,18 @@ The suite uses synthetic/dummy data in temporary folders and does not touch
 python3 -m unittest discover -s tests -v
 ```
 
-All 60 tests should pass. They cover setup, totals, periods, UK tax-year
-boundaries, tax estimates, loss carry-forward, market profiles, custom tax
-calculations, profit & loss-only markets, disclaimers, attachments, notes,
-settings, themes, backups/restores, CSV import and reconciliation, platform
-turnover totals, outstanding balances, Etsy duty exclusions, Shopify financial
-exports, manual payouts, data reset, CSRF protection and launcher helpers.
+All 61 tests should pass. They cover setup, totals, periods, dashboard
+timeline data, UK tax-year boundaries, tax estimates, loss carry-forward,
+market profiles, custom tax calculations, profit & loss-only markets,
+disclaimers, attachments, notes, settings, themes, backups/restores, CSV
+import and reconciliation, platform turnover totals, outstanding balances,
+Etsy duty exclusions, Shopify financial exports, manual payouts, data reset,
+CSRF protection and launcher helpers.
 
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.1.6`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+`0.1.7`). It appears in **Settings → About NumDen**, the footer, the Flatpak
 subject and AppStream metainfo. Releases are tagged `vX.Y.Z`.
 
 ## Project layout

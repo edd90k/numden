@@ -1768,6 +1768,73 @@ class NumDenTestCase(unittest.TestCase):
 
     # -- new ledger, refunds, recurring, CSV import and restore features --
 
+    def test_dashboard_timeline_chart_daily_and_monthly(self):
+        from app import compute_summary, compute_timeline, get_db
+
+        token = self.csrf("/settings")
+        self.create_order(
+            token,
+            order_date="2026-12-01",
+            name="Timeline sale",
+            total="100.00",
+            shipping="10.00",
+            fees="5.00",
+        )
+        self.create_expense(
+            token,
+            expense_date="2026-12-02",
+            name="Timeline cost",
+            category="material",
+            amount="20.00",
+        )
+
+        with self.app.app_context():
+            db = get_db()
+            start, end = date(2026, 12, 1), date(2026, 12, 30)
+            timeline = compute_timeline(db, start, end)
+            summary = compute_summary(db, start, end)
+            monthly = compute_timeline(db, date(2026, 1, 1), date(2026, 12, 31))
+            empty = compute_timeline(db, date(2020, 1, 1), date(2020, 1, 31))
+
+        self.assertEqual(timeline["granularity"], "day")
+        self.assertEqual(len(timeline["points"]), 30)
+        self.assertTrue(timeline["has_data"])
+        self.assertEqual(
+            sum(point["turnover"] for point in timeline["points"]),
+            summary["turnover"],
+        )
+        self.assertEqual(
+            sum(point["expenses"] for point in timeline["points"]),
+            summary["total_expenses"],
+        )
+        self.assertEqual(
+            sum(point["left"] for point in timeline["points"]),
+            summary["left_over"],
+        )
+        self.assertEqual(summary["turnover"], 10000)
+        self.assertEqual(summary["total_expenses"], 3500)
+        self.assertLessEqual(len(timeline["x_labels"]), 6)
+        self.assertTrue(timeline["turnover_path"].startswith("M"))
+        self.assertTrue(timeline["y_ticks"])
+
+        self.assertEqual(monthly["granularity"], "month")
+        self.assertEqual(len(monthly["points"]), 12)
+        self.assertEqual(
+            sum(point["turnover"] for point in monthly["points"]), 10000
+        )
+        self.assertFalse(empty["has_data"])
+
+        html = self.client.get("/?period=all").get_data(as_text=True)
+        self.assertIn("Timeline", html)
+        self.assertIn("Turnover, expenses &amp; left over", html)
+        self.assertIn("timeline-chart", html)
+        self.assertIn("timeline-dot--expenses", html)
+
+        empty_html = self.client.get(
+            "/?period=custom&from=2020-01-01&to=2020-01-31"
+        ).get_data(as_text=True)
+        self.assertIn("No activity in this period", empty_html)
+
     def test_uk_tax_year_period_preset(self):
         resolved = resolve_period({"period": "tax_year"}, today=date(2026, 3, 15))
         self.assertEqual(resolved["key"], "tax_year")

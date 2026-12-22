@@ -3520,6 +3520,141 @@ body.setup-mode .page {
   }
 }
 
+/* --- timeline chart ------------------------------------------------------ */
+
+.timeline-panel {
+  margin-top: 14px;
+  padding: 18px 20px 12px;
+}
+
+.timeline-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+
+.timeline-head h3 {
+  margin: 2px 0 0;
+  font-family: var(--display);
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.timeline-head .hint {
+  margin: 3px 0 0;
+}
+
+.timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding-top: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.timeline-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.timeline-dot--turnover {
+  background: var(--accent);
+}
+
+.timeline-dot--expenses {
+  background: var(--accent-2);
+}
+
+.timeline-dot--left {
+  background: var(--text);
+}
+
+.timeline-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  overflow: visible;
+}
+
+.tl-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.tl-grid--zero {
+  stroke: var(--line-2);
+}
+
+.tl-axis-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.tl-area {
+  fill: var(--accent);
+  opacity: 0.08;
+}
+
+.tl-line {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tl-line--turnover {
+  stroke: var(--accent);
+}
+
+.tl-line--expenses {
+  stroke: var(--accent-2);
+}
+
+.tl-line--left {
+  stroke: var(--text);
+}
+
+.tl-point {
+  stroke: var(--panel);
+  stroke-width: 1.2;
+}
+
+.tl-point--turnover {
+  fill: var(--accent);
+}
+
+.tl-point--expenses {
+  fill: var(--accent-2);
+}
+
+.tl-point--left {
+  fill: var(--text);
+}
+
+.timeline-empty {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+}
+
 /* --- payments & payouts -------------------------------------------------- */
 
 .payments-overview {
