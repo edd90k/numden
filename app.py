@@ -66,7 +66,11 @@ from version import __version__ as APP_VERSION
 DEFAULT_SETTINGS = {
     "business_name": "My shop",
     "currency": "£",
+    "tax_profile": "uk",
     "tax_base_rate": "20",
+    "custom_tax_rate": "20",
+    "custom_tax_allowance": "0.00",
+    "custom_tax_name": "Custom tax estimate",
     "theme": "vstanced",
     "setup_complete": "0",
     "default_period": "last_30_days",
@@ -199,6 +203,110 @@ TAX_RATE_SHORT_LABELS = {
     "40": "40% higher rate (main job)",
     "45": "45% additional rate (main job)",
 }
+
+# Tax/market profiles. Only the UK profile runs the detailed UK sole-trader
+# calculator; other markets are profit & loss only unless the user chooses
+# the custom flat-rate calculator.
+TAX_PROFILE_OPTIONS = [
+    ("uk", "United Kingdom — sole trader estimate (default)"),
+    ("custom", "Custom tax rate estimate"),
+    ("none", "Generic — profit & loss only (no tax calculation)"),
+    ("us", "United States — profit & loss only"),
+    ("canada", "Canada — profit & loss only"),
+    ("eu", "European Union — profit & loss only"),
+    ("australia", "Australia — profit & loss only"),
+    ("new_zealand", "New Zealand — profit & loss only"),
+]
+TAX_PROFILE_VALUES = {key for key, _label in TAX_PROFILE_OPTIONS}
+TAX_PROFILE_DEFAULT = "uk"
+TAX_PROFILE_INFO = {
+    "uk": {
+        "label": "United Kingdom — sole trader estimate",
+        "short_label": "UK sole trader",
+        "jurisdiction": "United Kingdom",
+        "kind": "uk",
+        "year_mode": "uk",
+        "tax_name": "Tax estimate",
+        "year_note": "UK tax years run 6 April to 5 April.",
+        "export_title": "Export to tax man",
+    },
+    "custom": {
+        "label": "Custom tax rate estimate",
+        "short_label": "Custom tax rate",
+        "jurisdiction": "Custom",
+        "kind": "custom",
+        "year_mode": "calendar",
+        "tax_name": "Custom tax estimate",
+        "year_note": "Custom estimates use the calendar year (1 January to 31 December).",
+        "export_title": "Export tax pack",
+    },
+    "none": {
+        "label": "Generic — profit & loss only",
+        "short_label": "Profit & loss only",
+        "jurisdiction": "Generic",
+        "kind": "none",
+        "year_mode": "calendar",
+        "tax_name": "No tax calculation",
+        "year_note": "Generic profit & loss reports use the calendar year (1 January to 31 December).",
+        "export_title": "Export tax pack",
+    },
+    "us": {
+        "label": "United States — profit & loss only",
+        "short_label": "United States (P&L only)",
+        "jurisdiction": "United States",
+        "kind": "none",
+        "year_mode": "calendar",
+        "tax_name": "No tax calculation",
+        "year_note": "United States reports use the calendar year (1 January to 31 December).",
+        "export_title": "Export tax pack",
+    },
+    "canada": {
+        "label": "Canada — profit & loss only",
+        "short_label": "Canada (P&L only)",
+        "jurisdiction": "Canada",
+        "kind": "none",
+        "year_mode": "calendar",
+        "tax_name": "No tax calculation",
+        "year_note": "Canada reports use the calendar year (1 January to 31 December).",
+        "export_title": "Export tax pack",
+    },
+    "eu": {
+        "label": "European Union — profit & loss only",
+        "short_label": "European Union (P&L only)",
+        "jurisdiction": "European Union",
+        "kind": "none",
+        "year_mode": "calendar",
+        "tax_name": "No tax calculation",
+        "year_note": "European Union reports use the calendar year (1 January to 31 December).",
+        "export_title": "Export tax pack",
+    },
+    "australia": {
+        "label": "Australia — profit & loss only",
+        "short_label": "Australia (P&L only)",
+        "jurisdiction": "Australia",
+        "kind": "none",
+        "year_mode": "jul_jun",
+        "tax_name": "No tax calculation",
+        "year_note": "Australian reports use the financial year 1 July to 30 June.",
+        "export_title": "Export tax pack",
+    },
+    "new_zealand": {
+        "label": "New Zealand — profit & loss only",
+        "short_label": "New Zealand (P&L only)",
+        "jurisdiction": "New Zealand",
+        "kind": "none",
+        "year_mode": "apr_mar",
+        "tax_name": "No tax calculation",
+        "year_note": "New Zealand reports use the financial year 1 April to 31 March.",
+        "export_title": "Export tax pack",
+    },
+}
+TAX_RESPONSIBILITY_NOTE = (
+    "NumDen is mainly designed for UK sole traders. All figures, imports, totals and tax "
+    "calculations are estimates provided for guidance only — you are responsible for "
+    "checking them (and getting professional advice where needed) before submitting "
+    "anything to a tax authority. This is not tax or accounting advice."
+)
 UK_PERSONAL_ALLOWANCE_CENTS = 1_257_000
 UK_BASIC_BAND_CENTS = 3_770_000
 UK_HIGHER_THRESHOLD_CENTS = 5_027_000
@@ -706,8 +814,61 @@ def current_tax_year_start(today: date | None = None) -> int:
     return uk_tax_year_for_date(today or date.today())
 
 
-def resolve_tax_year(args, today: date | None = None) -> int:
-    current = current_tax_year_start(today)
+def normalize_tax_profile(value) -> str:
+    key = str(value or TAX_PROFILE_DEFAULT).strip().lower()
+    return key if key in TAX_PROFILE_VALUES else TAX_PROFILE_DEFAULT
+
+
+def tax_profile_info(profile_key: str | None) -> dict:
+    return TAX_PROFILE_INFO[normalize_tax_profile(profile_key)]
+
+
+def tax_profile_year_for_date(profile_key: str, day: date) -> int:
+    mode = tax_profile_info(profile_key)["year_mode"]
+    if mode == "uk":
+        return uk_tax_year_for_date(day)
+    if mode == "jul_jun":
+        return day.year if day.month >= 7 else day.year - 1
+    if mode == "apr_mar":
+        return day.year if day.month >= 4 else day.year - 1
+    return day.year
+
+
+def tax_profile_year_bounds(profile_key: str, start_year: int) -> tuple[date, date]:
+    mode = tax_profile_info(profile_key)["year_mode"]
+    if mode == "uk":
+        return date(start_year, 4, 6), date(start_year + 1, 4, 5)
+    if mode == "jul_jun":
+        return date(start_year, 7, 1), date(start_year + 1, 6, 30)
+    if mode == "apr_mar":
+        return date(start_year, 4, 1), date(start_year + 1, 3, 31)
+    return date(start_year, 1, 1), date(start_year, 12, 31)
+
+
+def tax_profile_current_year_start(
+    profile_key: str, today: date | None = None
+) -> int:
+    return tax_profile_year_for_date(profile_key, today or date.today())
+
+
+def tax_profile_year_label(profile_key: str, start_year: int) -> str:
+    mode = tax_profile_info(profile_key)["year_mode"]
+    if mode == "calendar":
+        return str(start_year)
+    return f"{start_year}/{str(start_year + 1)[-2:]}"
+
+
+def tax_profile_year_slug(profile_key: str, start_year: int) -> str:
+    mode = tax_profile_info(profile_key)["year_mode"]
+    if mode == "calendar":
+        return str(start_year)
+    return f"{start_year}-{str(start_year + 1)[-2:]}"
+
+
+def resolve_tax_year(
+    args, today: date | None = None, profile_key: str = "uk"
+) -> int:
+    current = tax_profile_current_year_start(profile_key, today)
     raw = (args.get("tax_year") or "").strip()
     try:
         year = int(raw)
@@ -772,10 +933,148 @@ def estimate_uk_tax(taxable_profit_cents: int, base_rate: str) -> dict:
     }
 
 
-def tax_year_options(
-    db: sqlite3.Connection, selected: int, today: date | None = None
+def parse_tax_rate_percent(raw, label: str = "Custom tax rate") -> str:
+    text = str(raw or "").strip().replace("%", "").replace(" ", "")
+    if not text:
+        raise ValueError(f"{label} is required.")
+    try:
+        value = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"{label} must be a number like 20 or 20.5.") from exc
+    if value < 0 or value > 100:
+        raise ValueError(f"{label} must be between 0 and 100.")
+    if value.as_tuple().exponent < -2:
+        raise ValueError(f"{label} can have at most 2 decimal places.")
+    if value == 0:
+        return "0"
+    return format(value.normalize(), "f")
+
+
+def custom_tax_settings(settings: dict) -> tuple[str, int, str]:
+    try:
+        rate = parse_tax_rate_percent(settings.get("custom_tax_rate", "20"))
+    except ValueError:
+        rate = "20"
+    try:
+        allowance = parse_money(
+            settings.get("custom_tax_allowance", "0.00"),
+            label="Tax-free allowance",
+            required=False,
+        )
+    except ValueError:
+        allowance = 0
+    name = str(settings.get("custom_tax_name") or "Custom tax estimate").strip()[:60]
+    return rate, allowance, name or "Custom tax estimate"
+
+
+def parse_tax_settings_form(
+    form: dict, current: dict | None = None
+) -> tuple[dict, list[str]]:
+    """Validate market/profile + custom tax calculator settings."""
+    current = current or {}
+    errors: list[str] = []
+
+    def form_value(key: str, default):
+        return form.get(key) if key in form else current.get(key, default)
+
+    profile = str(form_value("tax_profile", TAX_PROFILE_DEFAULT) or "").strip().lower()
+    if profile not in TAX_PROFILE_VALUES:
+        errors.append("Choose a valid tax market/profile.")
+        profile = normalize_tax_profile(current.get("tax_profile"))
+
+    base_rate = str(form_value("tax_base_rate", "20") or "").strip()
+    if profile == "uk" and base_rate not in TAX_RATE_VALUES:
+        errors.append(
+            "Choose a valid base rate (valid tax rate): 0%, 20%, 40% or 45%."
+        )
+        fallback = str(current.get("tax_base_rate", "20"))
+        base_rate = fallback if fallback in TAX_RATE_VALUES else "20"
+    elif base_rate not in TAX_RATE_VALUES:
+        fallback = str(current.get("tax_base_rate", "20"))
+        base_rate = fallback if fallback in TAX_RATE_VALUES else "20"
+
+    try:
+        custom_rate = parse_tax_rate_percent(
+            form_value("custom_tax_rate", "20")
+        )
+    except ValueError as exc:
+        if profile == "custom":
+            errors.append(str(exc))
+        fallback_rate = str(current.get("custom_tax_rate", "20"))
+        try:
+            custom_rate = parse_tax_rate_percent(fallback_rate)
+        except ValueError:
+            custom_rate = "20"
+
+    try:
+        allowance_cents = parse_money(
+            form_value("custom_tax_allowance", "0.00"),
+            label="Tax-free allowance",
+            required=False,
+        )
+        custom_allowance = money_to_input(allowance_cents)
+    except ValueError as exc:
+        if profile == "custom":
+            errors.append(str(exc))
+        fallback_allowance = str(current.get("custom_tax_allowance", "0.00"))
+        try:
+            custom_allowance = money_to_input(
+                parse_money(
+                    fallback_allowance,
+                    label="Tax-free allowance",
+                    required=False,
+                )
+            )
+        except ValueError:
+            custom_allowance = "0.00"
+
+    custom_name = str(
+        form_value("custom_tax_name", "Custom tax estimate") or ""
+    ).strip()[:60]
+    if not custom_name:
+        custom_name = "Custom tax estimate"
+
+    return (
+        {
+            "tax_profile": profile,
+            "tax_base_rate": base_rate,
+            "custom_tax_rate": custom_rate,
+            "custom_tax_allowance": custom_allowance,
+            "custom_tax_name": custom_name,
+        },
+        errors,
+    )
+
+
+def estimate_custom_tax(
+    taxable_profit_cents: int, rate_percent: str, allowance_cents: int = 0
+) -> dict:
+    if taxable_profit_cents <= 0:
+        return {
+            "income_tax": 0,
+            "class4_nic": 0,
+            "total_tax": 0,
+            "allowance_applied": 0,
+        }
+    allowance_applied = min(max(0, allowance_cents), taxable_profit_cents)
+    after_allowance = max(0, taxable_profit_cents - allowance_applied)
+    tax = percentage_cents(after_allowance, rate_percent)
+    return {
+        "income_tax": tax,
+        "class4_nic": 0,
+        "total_tax": tax,
+        "allowance_applied": allowance_applied,
+    }
+
+
+def tax_profile_year_options(
+    db: sqlite3.Connection,
+    profile_key: str,
+    selected: int,
+    today: date | None = None,
 ) -> list[int]:
-    current = current_tax_year_start(today)
+    profile_key = normalize_tax_profile(profile_key)
+    current = tax_profile_current_year_start(profile_key, today)
     years = {current - offset for offset in range(4)}
     years.add(selected)
     rows = db.execute(
@@ -783,24 +1082,39 @@ def tax_year_options(
     ).fetchall()
     for row in rows:
         try:
-            years.add(uk_tax_year_for_date(date.fromisoformat(row["d"])))
+            years.add(
+                tax_profile_year_for_date(
+                    profile_key, date.fromisoformat(row["d"])
+                )
+            )
         except (TypeError, ValueError):
             continue
     return sorted((year for year in years if 2000 <= year <= 2100), reverse=True)
 
 
-def compute_tax_estimate(
+def tax_year_options(
+    db: sqlite3.Connection, selected: int, today: date | None = None
+) -> list[int]:
+    return tax_profile_year_options(db, "uk", selected, today)
+
+
+def compute_tax_for_profile(
     db: sqlite3.Connection,
     year_start: int,
-    base_rate: str,
+    settings: dict,
     today: date | None = None,
 ) -> dict:
-    """Estimate tax for one UK tax year, using carried-forward trading losses."""
-    base_rate = str(base_rate)
+    """Profit/loss plus the selected market/custom tax estimate."""
+    profile_key = normalize_tax_profile(settings.get("tax_profile"))
+    info = tax_profile_info(profile_key)
+    kind = info["kind"]
+    start, end = tax_profile_year_bounds(profile_key, year_start)
+
+    base_rate = str(settings.get("tax_base_rate", "20"))
     if base_rate not in TAX_RATE_VALUES:
         base_rate = "20"
+    custom_rate, custom_allowance, custom_name = custom_tax_settings(settings)
 
-    start, end = uk_tax_year_bounds(year_start)
     earliest_row = db.execute(
         """
         SELECT MIN(d) AS d FROM (
@@ -813,16 +1127,18 @@ def compute_tax_estimate(
     earliest_year = None
     if earliest_row and earliest_row["d"]:
         try:
-            earliest_year = uk_tax_year_for_date(date.fromisoformat(earliest_row["d"]))
+            earliest_year = tax_profile_year_for_date(
+                profile_key, date.fromisoformat(earliest_row["d"])
+            )
         except (TypeError, ValueError):
             earliest_year = None
 
-    # Carry trading losses forward in date order, then offset them against the
-    # selected year's profit (the default sole-trader loss relief).
     loss_carried = 0
-    if earliest_year is not None:
+    if kind != "none" and earliest_year is not None:
         for prior_year in range(max(2000, earliest_year), year_start):
-            prior = compute_summary(db, *uk_tax_year_bounds(prior_year))
+            prior = compute_summary(
+                db, *tax_profile_year_bounds(profile_key, prior_year)
+            )
             prior_result = prior["left_over"]
             if prior_result < 0:
                 loss_carried += -prior_result
@@ -833,34 +1149,79 @@ def compute_tax_estimate(
     turnover = summary["turnover"]
     allowable_expenses = summary["total_expenses"]
     profit_before_loss = summary["left_over"]
-    loss_brought_forward = loss_carried
 
-    if profit_before_loss < 0:
-        loss_created = -profit_before_loss
+    if kind == "none":
+        loss_brought_forward = 0
         loss_used = 0
-        taxable_profit = 0
-        loss_carried_forward = loss_brought_forward + loss_created
-    else:
         loss_created = 0
-        loss_used = min(loss_brought_forward, profit_before_loss)
-        taxable_profit = profit_before_loss - loss_used
-        loss_carried_forward = loss_brought_forward - loss_used
+        loss_carried_forward = 0
+        taxable_profit = 0
+        allowance_applied = 0
+        tax = {"income_tax": 0, "class4_nic": 0, "total_tax": 0}
+        rate_label = "No tax calculation"
+        profit_after_tax = profit_before_loss
+        tax_name = "No tax calculation"
+    else:
+        loss_brought_forward = loss_carried
+        if profit_before_loss < 0:
+            loss_created = -profit_before_loss
+            loss_used = 0
+            profit_after_losses = 0
+            loss_carried_forward = loss_brought_forward + loss_created
+        else:
+            loss_created = 0
+            loss_used = min(loss_brought_forward, profit_before_loss)
+            profit_after_losses = profit_before_loss - loss_used
+            loss_carried_forward = loss_brought_forward - loss_used
 
-    tax = estimate_uk_tax(taxable_profit, base_rate)
-    profit_after_tax = (
-        profit_before_loss - tax["total_tax"]
-        if profit_before_loss > 0
-        else profit_before_loss
-    )
+        if kind == "custom":
+            calc = estimate_custom_tax(
+                profit_after_losses, custom_rate, custom_allowance
+            )
+            tax = calc
+            allowance_applied = calc.get("allowance_applied", 0)
+            taxable_profit = max(0, profit_after_losses - allowance_applied)
+            rate_label = f"{custom_rate}% custom rate"
+            tax_name = custom_name
+        else:
+            tax = estimate_uk_tax(profit_after_losses, base_rate)
+            allowance_applied = 0
+            taxable_profit = profit_after_losses
+            rate_label = TAX_RATE_SHORT_LABELS.get(
+                base_rate, TAX_RATE_SHORT_LABELS["20"]
+            )
+            tax_name = info["tax_name"]
+        profit_after_tax = (
+            profit_before_loss - tax["total_tax"]
+            if profit_before_loss > 0
+            else profit_before_loss
+        )
 
     return {
+        "profile": profile_key,
+        "profile_label": info["label"],
+        "profile_short_label": info["short_label"],
+        "jurisdiction": info["jurisdiction"],
+        "tax_kind": kind,
+        "tax_enabled": kind in ("uk", "custom"),
+        "tax_name": tax_name,
+        "year_mode": info["year_mode"],
+        "year_hint": info["year_note"],
+        "export_title": info["export_title"],
         "year_start": year_start,
-        "year_label": f"{year_start}/{str(year_start + 1)[-2:]}",
+        "year_label": tax_profile_year_label(profile_key, year_start),
+        "year_slug": tax_profile_year_slug(profile_key, year_start),
         "start": start,
         "end": end,
-        "year_options": tax_year_options(db, year_start, today),
+        "year_options": tax_profile_year_options(
+            db, profile_key, year_start, today
+        ),
         "base_rate": base_rate,
-        "rate_label": TAX_RATE_SHORT_LABELS.get(base_rate, TAX_RATE_SHORT_LABELS["20"]),
+        "rate_label": rate_label,
+        "custom_tax_rate": custom_rate,
+        "custom_tax_allowance_cents": custom_allowance,
+        "custom_tax_name": custom_name,
+        "allowance_applied": allowance_applied,
         "turnover": turnover,
         "allowable_expenses": allowable_expenses,
         "profit_before_loss": profit_before_loss,
@@ -877,25 +1238,47 @@ def compute_tax_estimate(
     }
 
 
+def compute_tax_estimate(
+    db: sqlite3.Connection,
+    year_start: int,
+    base_rate: str,
+    today: date | None = None,
+) -> dict:
+    """Estimate UK tax for one UK tax year (default UK profile wrapper)."""
+    return compute_tax_for_profile(
+        db,
+        year_start,
+        {"tax_profile": "uk", "tax_base_rate": str(base_rate)},
+        today,
+    )
+
+
 def tax_year_label(start_year: int) -> str:
     return f"{start_year}/{str(start_year + 1)[-2:]}"
 
 
-def export_period_options(db: sqlite3.Connection, today: date | None = None) -> list[dict]:
+def export_period_options(
+    db: sqlite3.Connection,
+    today: date | None = None,
+    profile_key: str = "uk",
+) -> list[dict]:
+    profile_key = normalize_tax_profile(profile_key)
+    info = tax_profile_info(profile_key)
     today = today or date.today()
-    current = current_tax_year_start(today)
+    current = tax_profile_current_year_start(profile_key, today)
+    is_calendar = info["year_mode"] == "calendar"
     options = []
-    for year in tax_year_options(db, current, today):
+    for year in tax_profile_year_options(db, profile_key, current, today):
         if year == current:
-            suffix = "this tax year"
+            suffix = "this year" if is_calendar else "this tax year"
         elif year == current - 1:
-            suffix = "last tax year"
+            suffix = "last year" if is_calendar else "last tax year"
         else:
-            suffix = "tax year"
+            suffix = "year" if is_calendar else "tax year"
         options.append(
             {
                 "value": f"year:{year}",
-                "label": f"{tax_year_label(year)} — {suffix}",
+                "label": f"{tax_profile_year_label(profile_key, year)} — {suffix}",
                 "start_year": year,
             }
         )
@@ -904,9 +1287,16 @@ def export_period_options(db: sqlite3.Connection, today: date | None = None) -> 
     return options
 
 
-def resolve_export_period(args, today: date | None = None, db: sqlite3.Connection | None = None) -> dict:
+def resolve_export_period(
+    args,
+    today: date | None = None,
+    db: sqlite3.Connection | None = None,
+    profile_key: str = "uk",
+) -> dict:
+    profile_key = normalize_tax_profile(profile_key)
+    info = tax_profile_info(profile_key)
     today = today or date.today()
-    current = current_tax_year_start(today)
+    current = tax_profile_current_year_start(profile_key, today)
     term = (args.get("term") or "").strip()
     raw_year = (args.get("year") or "").strip()
     if not term and raw_year.isdigit():
@@ -914,7 +1304,7 @@ def resolve_export_period(args, today: date | None = None, db: sqlite3.Connectio
 
     if not term and db is not None:
         claimed = False
-        start, end = uk_tax_year_bounds(current)
+        start, end = tax_profile_year_bounds(profile_key, current)
         if db.execute(
             "SELECT (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ? AND ?) + "
             "(SELECT COUNT(*) FROM expenses WHERE expense_date BETWEEN ? AND ?)",
@@ -927,7 +1317,14 @@ def resolve_export_period(args, today: date | None = None, db: sqlite3.Connectio
             ).fetchone()
             if row and row["d"]:
                 try:
-                    term = f"year:{uk_tax_year_for_date(date.fromisoformat(row['d']))}"
+                    term = (
+                        "year:"
+                        + str(
+                            tax_profile_year_for_date(
+                                profile_key, date.fromisoformat(row["d"])
+                            )
+                        )
+                    )
                 except ValueError:
                     term = f"year:{current}"
         if not term:
@@ -942,16 +1339,18 @@ def resolve_export_period(args, today: date | None = None, db: sqlite3.Connectio
             year = current
         if year < 2000 or year > 2100:
             year = current
-        start, end = uk_tax_year_bounds(year)
-        slug = f"{year}-{str(year + 1)[-2:]}"
+        start, end = tax_profile_year_bounds(profile_key, year)
+        label = tax_profile_year_label(profile_key, year)
+        slug = tax_profile_year_slug(profile_key, year)
+        year_word = "Year" if info["year_mode"] == "calendar" else "Tax year"
         return {
             "key": "year",
             "term": f"year:{year}",
             "tax_year": year,
             "start": start,
             "end": end,
-            "label": tax_year_label(year),
-            "description": f"Tax year {tax_year_label(year)}",
+            "label": label,
+            "description": f"{year_word} {label}",
             "slug": slug,
             "date_from": start,
             "date_to": end,
@@ -993,7 +1392,9 @@ def resolve_export_period(args, today: date | None = None, db: sqlite3.Connectio
         start = parse_iso_date(raw_from, label="From date")
         end = parse_iso_date(raw_to, label="To date")
     except ValueError:
-        return resolve_export_period({"term": f"year:{current}"}, today, db)
+        return resolve_export_period(
+            {"term": f"year:{current}"}, today, db, profile_key
+        )
     if start > end:
         start, end = end, start
     return {
@@ -1009,7 +1410,6 @@ def resolve_export_period(args, today: date | None = None, db: sqlite3.Connectio
         "date_to": end,
     }
 
-
 def build_tax_export_data(
     db: sqlite3.Connection,
     period: dict,
@@ -1018,37 +1418,121 @@ def build_tax_export_data(
     today: date | None = None,
 ) -> dict:
     summary = compute_summary(db, period["start"], period["end"])
-    base_rate = shop_settings.get("tax_base_rate", "20")
+    currency = shop_settings.get("currency", "£")
+    profile_key = normalize_tax_profile(shop_settings.get("tax_profile"))
+    info = tax_profile_info(profile_key)
+    kind = info["kind"]
+    base_rate = str(shop_settings.get("tax_base_rate", "20"))
     if base_rate not in TAX_RATE_VALUES:
         base_rate = "20"
-    rate_label = TAX_RATE_SHORT_LABELS.get(base_rate, TAX_RATE_SHORT_LABELS["20"])
+    custom_rate, custom_allowance, custom_name = custom_tax_settings(shop_settings)
 
     if period["tax_year"] is not None:
-        tax = compute_tax_estimate(db, period["tax_year"], base_rate, today)
-        tax_basis_note = (
-            "UK tax-year estimate; earlier trading losses are carried forward against later profits."
-        )
+        tax = compute_tax_for_profile(db, period["tax_year"], shop_settings, today)
+        if kind == "uk":
+            tax_basis_note = (
+                "UK tax-year estimate; earlier trading losses are carried forward against "
+                "later profits. Estimate only — check all figures and calculations yourself "
+                "before submitting anything."
+            )
+        elif kind == "custom":
+            tax_basis_note = (
+                f"Custom estimate: {custom_rate}% applied after a "
+                f"{format_money(custom_allowance, currency)} annual allowance and "
+                "carried-forward losses; calendar year. Estimate only — check all figures "
+                "and calculations yourself before submitting anything."
+            )
+        else:
+            tax_basis_note = (
+                f"{info['label']} — profit & loss only; no tax is calculated. "
+                "Check all figures yourself before submitting anything."
+            )
     else:
         profit = summary["left_over"]
-        calc = estimate_uk_tax(max(0, profit), base_rate)
+        if kind == "uk":
+            calc = estimate_uk_tax(max(0, profit), base_rate)
+            tax = {
+                "taxable_profit": max(0, profit),
+                "income_tax": calc["income_tax"],
+                "class4_nic": calc["class4_nic"],
+                "total_tax": calc["total_tax"],
+                "profit_after_tax": profit - calc["total_tax"] if profit > 0 else profit,
+                "allowance_applied": 0,
+                "rate_label": TAX_RATE_SHORT_LABELS.get(
+                    base_rate, TAX_RATE_SHORT_LABELS["20"]
+                ),
+                "tax_name": info["tax_name"],
+            }
+            tax_basis_note = (
+                "Indicative UK tax on this period's profit (not a full UK tax-year "
+                "computation; prior-year losses are not included). Estimate only — check "
+                "all figures and calculations yourself before submitting anything."
+            )
+        elif kind == "custom":
+            calc = estimate_custom_tax(max(0, profit), custom_rate, custom_allowance)
+            tax = {
+                "taxable_profit": max(
+                    0, profit - calc.get("allowance_applied", 0)
+                ),
+                "income_tax": calc["income_tax"],
+                "class4_nic": 0,
+                "total_tax": calc["total_tax"],
+                "profit_after_tax": profit - calc["total_tax"] if profit > 0 else profit,
+                "allowance_applied": calc.get("allowance_applied", 0),
+                "rate_label": f"{custom_rate}% custom rate",
+                "tax_name": custom_name,
+            }
+            tax_basis_note = (
+                f"Indicative custom estimate ({custom_rate}%) on this period's profit; "
+                "calendar year; prior-period losses are not included. Estimate only — "
+                "check all figures and calculations yourself before submitting anything."
+            )
+        else:
+            tax = {
+                "taxable_profit": 0,
+                "income_tax": 0,
+                "class4_nic": 0,
+                "total_tax": 0,
+                "profit_after_tax": profit,
+                "allowance_applied": 0,
+                "rate_label": "No tax calculation",
+                "tax_name": "No tax calculation",
+            }
+            tax_basis_note = (
+                f"{info['label']} — profit & loss only; no tax is calculated. Check "
+                "all figures yourself before submitting anything."
+            )
         tax = {
+            **tax,
+            "profile": profile_key,
+            "profile_label": info["label"],
+            "tax_kind": kind,
+            "tax_enabled": kind in ("uk", "custom"),
+            "tax_name": tax.get("tax_name", info["tax_name"]),
+            "year_hint": info["year_note"],
+            "export_title": info["export_title"],
+            "year_label": period["label"],
+            "year_slug": period["slug"],
+            "base_rate": base_rate,
+            "rate_label": tax["rate_label"],
+            "custom_tax_rate": custom_rate,
+            "custom_tax_allowance_cents": custom_allowance,
+            "custom_tax_name": custom_name,
             "turnover": summary["turnover"],
             "allowable_expenses": summary["total_expenses"],
             "profit_before_loss": profit,
             "loss_brought_forward": 0,
             "loss_used": 0,
-            "taxable_profit": max(0, profit),
-            "income_tax": calc["income_tax"],
-            "class4_nic": calc["class4_nic"],
-            "total_tax": calc["total_tax"],
-            "profit_after_tax": profit - calc["total_tax"] if profit > 0 else profit,
+            "taxable_profit": tax["taxable_profit"],
+            "income_tax": tax["income_tax"],
+            "class4_nic": tax["class4_nic"],
+            "total_tax": tax["total_tax"],
+            "profit_after_tax": tax["profit_after_tax"],
             "loss_carried_forward": max(0, -profit),
             "is_loss": profit < 0,
-            "rate_label": rate_label,
         }
-        tax_basis_note = (
-            "Indicative tax on this period's profit (not a full UK tax-year computation; prior-year losses are not included)."
-        )
+
+    rate_label = tax.get("rate_label", "No tax calculation")
 
     where, params = date_filter("order_date", period["start"], period["end"])
     orders = [
@@ -1135,12 +1619,11 @@ def build_tax_export_data(
             date_from = date.fromisoformat(min(dates))
             date_to = date.fromisoformat(max(dates))
 
-    currency = shop_settings.get("currency", "£")
     notes = [
         f"Tax basis: {tax_basis_note}",
-        f"Base tax rate used: {rate_label}.",
+        f"Market / tax profile: {tax.get('profile_label', info['label'])} — {rate_label}.",
         "Expense categories: Materials, Equipment, Packaging, Platform + Shipping, Marketing, Other.",
-        "Figures come from the NumDen ledger. Tax figures are estimates — check with HMRC or an accountant before filing.",
+        TAX_RESPONSIBILITY_NOTE,
     ]
     return {
         "business_name": shop_settings.get("business_name", "My shop"),
@@ -1152,6 +1635,9 @@ def build_tax_export_data(
         "generated_at": datetime.now(),
         "summary": summary,
         "tax": tax,
+        "tax_profile": profile_key,
+        "year_hint": info["year_note"],
+        "export_title": info["export_title"],
         "base_rate": base_rate,
         "rate_label": rate_label,
         "tax_basis_note": tax_basis_note,
@@ -2148,6 +2634,8 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "buckets": CATEGORY_BUCKETS,
             "bucket_hints": CATEGORY_BUCKET_HINTS,
             "tax_rate_options": TAX_RATE_OPTIONS,
+            "tax_profile_options": TAX_PROFILE_OPTIONS,
+            "tax_responsibility_note": TAX_RESPONSIBILITY_NOTE,
             "period_options": PERIOD_OPTIONS,
             "order_statuses": ORDER_STATUSES,
             "payment_kinds": PAYMENT_KINDS,
@@ -2165,10 +2653,12 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         db = get_db()
         period = g.period
         summary = compute_summary(db, period["start"], period["end"])
-        tax = compute_tax_estimate(
+        shop_settings = get_settings()
+        tax_profile = normalize_tax_profile(shop_settings.get("tax_profile"))
+        tax = compute_tax_for_profile(
             db,
-            resolve_tax_year(request.args),
-            get_settings().get("tax_base_rate", "20"),
+            resolve_tax_year(request.args, profile_key=tax_profile),
+            shop_settings,
         )
 
         where, params = date_filter("order_date", period["start"], period["end"])
@@ -4085,7 +4575,11 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 "business_name": "",
                 "currency_preset": "£",
                 "currency_custom": "",
+                "tax_profile": "uk",
                 "tax_base_rate": "20",
+                "custom_tax_rate": "20",
+                "custom_tax_allowance": "0.00",
+                "custom_tax_name": "Custom tax estimate",
                 "theme": "vstanced",
             }
             return render_template(
@@ -4096,7 +4590,11 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "business_name": _form_text("business_name", 200),
             "currency_preset": _form_text("currency_preset", 20),
             "currency_custom": _form_text("currency_custom", 20),
+            "tax_profile": _form_text("tax_profile", 30) or "uk",
             "tax_base_rate": _form_text("tax_base_rate", 10),
+            "custom_tax_rate": _form_text("custom_tax_rate", 10),
+            "custom_tax_allowance": _form_text("custom_tax_allowance", 40),
+            "custom_tax_name": _form_text("custom_tax_name", 80),
             "theme": _form_text("theme", 40),
         }
         errors: list[str] = []
@@ -4105,8 +4603,17 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             errors.append("Store name is required.")
         elif len(business_name) > 80:
             errors.append("Store name must be 80 characters or fewer.")
-        if form["tax_base_rate"] not in TAX_RATE_VALUES:
-            errors.append("Choose a valid tax rate: 0%, 20%, 40% or 45%.")
+        tax_values, tax_errors = parse_tax_settings_form(
+            form,
+            {
+                "tax_profile": "uk",
+                "tax_base_rate": "20",
+                "custom_tax_rate": "20",
+                "custom_tax_allowance": "0.00",
+                "custom_tax_name": "Custom tax estimate",
+            },
+        )
+        errors.extend(tax_errors)
         currency = currency_from_form(form)
         if not currency:
             errors.append("Choose a currency or enter a custom symbol.")
@@ -4124,7 +4631,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         values = {
             "business_name": business_name,
             "currency": currency,
-            "tax_base_rate": form["tax_base_rate"],
+            **tax_values,
             "theme": theme,
             "setup_complete": "1",
         }
@@ -4144,23 +4651,26 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
 
     @app.post("/settings/tax")
     def update_tax_settings():
-        base_rate = (request.form.get("tax_base_rate") or "").strip()
         fallback = url_for("settings") + "#tax"
         target = safe_next_url(request.form.get("next"), fallback)
-        if base_rate not in TAX_RATE_VALUES:
-            flash("Choose a valid base rate: 0%, 20%, 40% or 45%.", "error")
+        current = get_settings()
+        values, errors = parse_tax_settings_form(request.form, current)
+        if errors:
+            for error in errors:
+                flash(error, "error")
             return redirect(target)
         db = get_db()
-        db.execute(
-            """
-            INSERT INTO settings (key, value) VALUES ('tax_base_rate', ?)
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value
-            """,
-            (base_rate,),
-        )
+        for key, value in values.items():
+            db.execute(
+                """
+                INSERT INTO settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, value),
+            )
         db.commit()
-        get_settings()["tax_base_rate"] = base_rate
-        flash(f"Tax base rate set to {base_rate}%.", "success")
+        current.update(values)
+        flash("Tax and market settings saved.", "success")
         return redirect(target)
 
     # -- expense categories (admin) ----------------------------------------
@@ -4457,6 +4967,8 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         today = date.today()
         export_dir = Path(current_app.config["EXPORT_DIR"])
         upload_dir = Path(current_app.config["UPLOAD_DIR"])
+        shop_settings = get_settings()
+        profile_key = normalize_tax_profile(shop_settings.get("tax_profile"))
 
         if request.method == "POST":
             period = resolve_export_period(
@@ -4467,8 +4979,9 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 },
                 today,
                 db,
+                profile_key,
             )
-            data = build_tax_export_data(db, period, get_settings(), upload_dir, today)
+            data = build_tax_export_data(db, period, shop_settings, upload_dir, today)
             query = {"term": period["term"]}
             if period["key"] == "custom":
                 query["from"] = period["start"].isoformat()
@@ -4493,10 +5006,14 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 flash("Could not generate the tax pack. Check the application log.", "error")
                 return redirect(url_for("tax_export", **query))
 
-        period = resolve_export_period(request.args, today, db)
-        data = build_tax_export_data(db, period, get_settings(), upload_dir, today)
-        options = export_period_options(db, today)
-        custom_start, custom_end = uk_tax_year_bounds(current_tax_year_start(today))
+        period = resolve_export_period(
+            request.args, today, db, profile_key
+        )
+        data = build_tax_export_data(db, period, shop_settings, upload_dir, today)
+        options = export_period_options(db, today, profile_key)
+        custom_start, custom_end = tax_profile_year_bounds(
+            profile_key, tax_profile_current_year_start(profile_key, today)
+        )
         if period["start"] and period["end"]:
             custom_start, custom_end = period["start"], period["end"]
         custom_from = (request.args.get("from") or "").strip() or custom_start.isoformat()

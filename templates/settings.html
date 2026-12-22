@@ -56,21 +56,59 @@
   <form class="panel form" id="tax" method="post" action="{{ url_for('update_tax_settings') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ url_for('settings') }}#tax">
-    <p class="eyebrow">Tax estimate (UK)</p>
+    <p class="eyebrow">Market &amp; tax estimate</p>
+    <p class="hint"><strong>NumDen is mainly designed for UK sole traders.</strong> Choose the UK estimate, a custom flat-rate calculator, or profit &amp; loss only for another market.</p>
 
     <div class="field">
-      <label for="settings-tax-base-rate">Base income tax rate</label>
-      <select id="settings-tax-base-rate" name="tax_base_rate" required>
-        {% for value, label in tax_rate_options %}
-          <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+      <label for="settings-tax-profile">Market / tax profile</label>
+      <select id="settings-tax-profile" name="tax_profile" data-tax-profile-select>
+        {% for value, label in tax_profile_options %}
+          <option value="{{ value }}"{% if settings.tax_profile == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <p class="hint">Your main job's tax band. Pick <strong>0% — no main job</strong> to use the UK personal allowance and bands; 20%, 40% or 45% applies that rate to all taxable profit because the main job already uses the allowance.</p>
-      <p class="hint">Estimates use UK tax years (6 April–5 April), carried-forward trading losses and Class 4 NIC (6% between £12,570 and £50,270, 2% above). England/Wales/NI rates from 2024/25; Scotland differs.</p>
+    </div>
+
+    <div class="tax-profile-fields" data-tax-profile-group="uk">
+      <div class="field">
+        <label for="settings-tax-base-rate">Base income tax rate</label>
+        <select id="settings-tax-base-rate" name="tax_base_rate">
+          {% for value, label in tax_rate_options %}
+            <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">Your main job's tax band. Pick <strong>0% — no main job</strong> to use the UK personal allowance and bands; 20%, 40% or 45% applies that rate to all taxable profit because the main job already uses the allowance.</p>
+        <p class="hint">Estimates use UK tax years (6 April–5 April), carried-forward trading losses and Class 4 NIC (6% between £12,570 and £50,270, 2% above). England/Wales/NI rates from 2024/25; Scotland differs.</p>
+      </div>
+    </div>
+
+    <div class="tax-profile-fields" data-tax-profile-group="custom">
+      <div class="field">
+        <label for="settings-custom-tax-rate">Custom tax rate (%)</label>
+        <input type="text" id="settings-custom-tax-rate" name="custom_tax_rate" inputmode="decimal" value="{{ settings.custom_tax_rate }}" placeholder="e.g. 20 or 20.5" maxlength="10">
+        <p class="hint">A flat percentage applied to profit after any allowance below. Use 0 for no tax estimate.</p>
+      </div>
+      <div class="field">
+        <label for="settings-custom-tax-allowance">Annual tax-free allowance <span class="label-hint">optional</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="settings-custom-tax-allowance" name="custom_tax_allowance" inputmode="decimal" value="{{ settings.custom_tax_allowance }}" placeholder="0.00" maxlength="40">
+        </div>
+        <p class="hint">Subtracted from profit before applying the custom rate. Custom estimates use the calendar year (1 Jan–31 Dec) and carried-forward losses.</p>
+      </div>
+      <div class="field">
+        <label for="settings-custom-tax-name">Estimate label <span class="label-hint">optional</span></label>
+        <input type="text" id="settings-custom-tax-name" name="custom_tax_name" value="{{ settings.custom_tax_name }}" maxlength="60" placeholder="Custom tax estimate">
+      </div>
+    </div>
+
+    <p class="hint tax-profile-fields" data-tax-profile-group="none">Profit &amp; loss only: no tax is calculated for this market. Turnover, expenses, profit/loss and the export pack are still available.</p>
+
+    <div class="alert alert--warn" role="note">
+      <strong>Estimate and responsibility notice:</strong> {{ tax_responsibility_note }}
     </div>
 
     <div class="form-actions">
-      <button class="btn btn--accent" type="submit">Save tax setting</button>
+      <button class="btn btn--accent" type="submit">Save tax settings</button>
     </div>
   </form>
   </div>
@@ -161,7 +199,7 @@
         <dd>Sole traders book</dd>
       </div>
     </dl>
-    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.4 → 0.1.5).</p>
+    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.5 → 0.1.6).</p>
     <form method="post" action="{{ url_for('open_data_folder') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings') }}#about">

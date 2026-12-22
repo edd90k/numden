@@ -50,6 +50,9 @@
   </main>
 
   <footer class="site-foot">
+    <div class="site-disclaimer">
+      <div class="container">{{ tax_responsibility_note }}</div>
+    </div>
     <div class="container foot-inner">
       {% if request.endpoint == 'setup' %}
         <span>NumDen <span class="foot-dot">·</span> Sole traders book <span class="foot-dot">·</span> first-run setup</span>

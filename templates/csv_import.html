@@ -15,6 +15,10 @@
   <div class="alert alert--error" role="alert">{{ error }}</div>
 {% endif %}
 
+<div class="alert alert--warn" role="note">
+  <strong>Check imported data:</strong> imports are parsed from your files and may contain errors, duplicates, taxes, fees or totals that differ from your platform reports. Review the preview and verify every figure before relying on it for accounting or tax. You are responsible for the data you import and submit.
+</div>
+
 <div class="form-layout">
   <form class="panel form" method="post" action="{{ url_for('import_csv') }}" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

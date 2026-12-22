@@ -366,25 +366,47 @@ def write_tax_pdf(data: dict, path: Path) -> None:
         doc.text(x + 12, tile_y + 8, doc.fit(sub, tile_w - 24, 8.0), 8.0, color=MUTED)
     doc.y = tile_y - 13
 
-    _section_title(doc, "Tax estimate", f"Base rate: {tax['rate_label']}")
-    tax_rows = [
-        ("Turnover", money(tax["turnover"]), False),
-        ("Allowable expenses", money(tax["allowable_expenses"]), False),
-        ("Profit / loss before losses", money(tax["profit_before_loss"]), False),
-    ]
-    if tax.get("loss_brought_forward"):
-        tax_rows.append(("Losses brought forward", money(tax["loss_brought_forward"]), False))
-    if tax.get("loss_used"):
-        tax_rows.append(("Losses used this year", "-" + money(tax["loss_used"]), False))
-    tax_rows.extend([
-        ("Taxable profit", money(tax["taxable_profit"]), True),
-        ("Income tax", money(tax["income_tax"]), False),
-        ("Class 4 NIC", money(tax["class4_nic"]), False),
-        ("Total estimated tax to set aside", money(tax["total_tax"]), True),
-        ("Profit after estimated tax", money(tax["profit_after_tax"]), False),
-    ])
-    if tax.get("loss_carried_forward"):
-        tax_rows.append(("Loss carried forward", money(tax["loss_carried_forward"]), False))
+    tax_enabled = tax.get("tax_enabled", True)
+    tax_kind = tax.get("tax_kind", "uk")
+    section_title = tax.get("tax_name", "Tax estimate") if tax_enabled else "Profit & loss"
+    section_sub = (
+        f"Rate: {tax['rate_label']}"
+        if tax_enabled
+        else "No tax calculation selected"
+    )
+    _section_title(doc, section_title, section_sub)
+    if tax_enabled:
+        tax_rows = [
+            ("Turnover", money(tax["turnover"]), False),
+            ("Allowable expenses", money(tax["allowable_expenses"]), False),
+            ("Profit / loss before losses", money(tax["profit_before_loss"]), False),
+        ]
+        if tax.get("loss_brought_forward"):
+            tax_rows.append(("Losses brought forward", money(tax["loss_brought_forward"]), False))
+        if tax.get("loss_used"):
+            tax_rows.append(("Losses used this year", "-" + money(tax["loss_used"]), False))
+        if tax_kind == "custom" and tax.get("allowance_applied"):
+            tax_rows.append(("Tax-free allowance", "-" + money(tax["allowance_applied"]), False))
+        tax_rows.append(("Taxable profit", money(tax["taxable_profit"]), True))
+        if tax_kind == "uk":
+            tax_rows.extend([
+                ("Income tax", money(tax["income_tax"]), False),
+                ("Class 4 NIC", money(tax["class4_nic"]), False),
+            ])
+        else:
+            tax_rows.append(("Estimated tax", money(tax["income_tax"]), False))
+        tax_rows.extend([
+            ("Total estimated tax to set aside", money(tax["total_tax"]), True),
+            ("Profit after estimated tax", money(tax["profit_after_tax"]), False),
+        ])
+        if tax.get("loss_carried_forward"):
+            tax_rows.append(("Loss carried forward", money(tax["loss_carried_forward"]), False))
+    else:
+        tax_rows = [
+            ("Turnover", money(tax["turnover"]), False),
+            ("Allowable expenses", money(tax["allowable_expenses"]), False),
+            ("Profit / loss", money(tax["profit_before_loss"]), True),
+        ]
     _kv_table(doc, tax_rows)
     doc.y -= 9
     doc.text(MARGIN, doc.y, doc.fit(data["tax_basis_note"], CONTENT_W, 7.3), 7.3, color=MUTED)
@@ -850,31 +872,47 @@ def _build_sheets(data: dict) -> list[dict]:
             summary_rows.append([_cell("Held in platform account", STYLE_TEXT_BORDER), _cell(pounds(summary.get("payment_platform_balance", 0)), STYLE_CURRENCY)])
         if summary.get("payout_pending"):
             summary_rows.append([_cell("Pending payouts", STYLE_TEXT_BORDER), _cell(pounds(summary.get("payout_pending", 0)), STYLE_CURRENCY)])
+    tax_enabled = tax.get("tax_enabled", True)
+    tax_kind = tax.get("tax_kind", "uk")
     summary_rows.extend([
         [],
-        [_cell("TAX ESTIMATE", STYLE_SECTION)],
+        [_cell("TAX ESTIMATE" if tax_enabled else "PROFIT & LOSS", STYLE_SECTION)],
         [_cell("Turnover", STYLE_TEXT_BORDER), _cell(pounds(tax["turnover"]), STYLE_CURRENCY)],
         [_cell("Allowable expenses", STYLE_TEXT_BORDER), _cell(pounds(tax["allowable_expenses"]), STYLE_CURRENCY)],
         [_cell("Profit / loss before losses", STYLE_TEXT_BORDER), _cell(pounds(tax["profit_before_loss"]), STYLE_CURRENCY)],
     ])
-    if tax.get("loss_brought_forward"):
-        summary_rows.append([_cell("Losses brought forward", STYLE_TEXT_BORDER), _cell(pounds(tax["loss_brought_forward"]), STYLE_CURRENCY)])
-    if tax.get("loss_used"):
-        summary_rows.append([_cell("Losses used this year", STYLE_TEXT_BORDER), _cell(-pounds(tax["loss_used"]), STYLE_CURRENCY)])
-    summary_rows.extend([
-        [_cell("Taxable profit", STYLE_LABEL_BOLD), _cell(pounds(tax["taxable_profit"]), STYLE_CURRENCY_BOLD)],
-        [_cell("Income tax", STYLE_TEXT_BORDER), _cell(pounds(tax["income_tax"]), STYLE_CURRENCY)],
-        [_cell("Class 4 NIC", STYLE_TEXT_BORDER), _cell(pounds(tax["class4_nic"]), STYLE_CURRENCY)],
-        [_cell("Total estimated tax to set aside", STYLE_LABEL_BOLD), _cell(pounds(tax["total_tax"]), STYLE_CURRENCY_TOTAL)],
-        [_cell("Profit after estimated tax", STYLE_TEXT_BORDER), _cell(pounds(tax["profit_after_tax"]), STYLE_CURRENCY)],
-    ])
-    if tax.get("loss_carried_forward"):
-        summary_rows.append([_cell("Loss carried forward", STYLE_TEXT_BORDER), _cell(pounds(tax["loss_carried_forward"]), STYLE_CURRENCY)])
-    summary_rows.extend([
-        [],
-        [_cell(f"Base rate used: {tax['rate_label']}", STYLE_SUBTITLE)],
-        [_cell("NOTE: Estimate only. Check with HMRC or an accountant before filing.", STYLE_SUBTITLE)],
-    ])
+    if tax_enabled:
+        if tax.get("loss_brought_forward"):
+            summary_rows.append([_cell("Losses brought forward", STYLE_TEXT_BORDER), _cell(pounds(tax["loss_brought_forward"]), STYLE_CURRENCY)])
+        if tax.get("loss_used"):
+            summary_rows.append([_cell("Losses used this year", STYLE_TEXT_BORDER), _cell(-pounds(tax["loss_used"]), STYLE_CURRENCY)])
+        if tax_kind == "custom" and tax.get("allowance_applied"):
+            summary_rows.append([_cell("Tax-free allowance", STYLE_TEXT_BORDER), _cell(-pounds(tax["allowance_applied"]), STYLE_CURRENCY)])
+        summary_rows.append([_cell("Taxable profit", STYLE_LABEL_BOLD), _cell(pounds(tax["taxable_profit"]), STYLE_CURRENCY_BOLD)])
+        if tax_kind == "uk":
+            summary_rows.extend([
+                [_cell("Income tax", STYLE_TEXT_BORDER), _cell(pounds(tax["income_tax"]), STYLE_CURRENCY)],
+                [_cell("Class 4 NIC", STYLE_TEXT_BORDER), _cell(pounds(tax["class4_nic"]), STYLE_CURRENCY)],
+            ])
+        else:
+            summary_rows.append([_cell("Estimated tax", STYLE_TEXT_BORDER), _cell(pounds(tax["income_tax"]), STYLE_CURRENCY)])
+        summary_rows.extend([
+            [_cell("Total estimated tax to set aside", STYLE_LABEL_BOLD), _cell(pounds(tax["total_tax"]), STYLE_CURRENCY_TOTAL)],
+            [_cell("Profit after estimated tax", STYLE_TEXT_BORDER), _cell(pounds(tax["profit_after_tax"]), STYLE_CURRENCY)],
+        ])
+        if tax.get("loss_carried_forward"):
+            summary_rows.append([_cell("Loss carried forward", STYLE_TEXT_BORDER), _cell(pounds(tax["loss_carried_forward"]), STYLE_CURRENCY)])
+        summary_rows.extend([
+            [],
+            [_cell(f"Rate used: {tax['rate_label']}", STYLE_SUBTITLE)],
+            [_cell("NOTE: Estimate only. Check all figures and calculations yourself or with an accountant / tax authority before submitting.", STYLE_SUBTITLE)],
+        ])
+    else:
+        summary_rows.extend([
+            [],
+            [_cell("No tax calculation selected — profit & loss only.", STYLE_SUBTITLE)],
+            [_cell("NOTE: Check all figures yourself before submitting anything to a tax authority.", STYLE_SUBTITLE)],
+        ])
     for note in data["notes"]:
         summary_rows.append([_cell(note, STYLE_SUBTITLE)])
     summary_sheet = {

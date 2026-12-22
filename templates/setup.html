@@ -7,7 +7,11 @@
   <div class="setup-head">
     <p class="eyebrow">First-run setup</p>
     <h1 class="setup-title">Welcome to <em>NumDen.</em></h1>
-    <p class="setup-sub">Sole traders book. Pick your store name, currency, tax band and look — you can change all of it later in Settings.</p>
+    <p class="setup-sub">Sole traders book. Pick your store name, currency, market/tax estimate and look — you can change all of it later in Settings.</p>
+  </div>
+
+  <div class="alert alert--warn" role="note">
+    <strong>Estimate and responsibility notice:</strong> {{ tax_responsibility_note }}
   </div>
 
   {% if errors %}
@@ -46,17 +50,47 @@
     <section class="setup-step">
       <span class="setup-step__num">03</span>
       <div class="setup-step__body">
-        <h2>Base tax rate</h2>
-        <p>Used for the UK sole-trader tax estimate.</p>
+        <h2>Market &amp; tax estimate</h2>
+        <p>NumDen is mainly designed for UK sole traders. Pick the UK estimate, a custom rate, or profit &amp; loss only for another market. You can change this later in Settings.</p>
         <div class="field">
-          <label for="tax_base_rate">Main-job tax band</label>
-          <select id="tax_base_rate" name="tax_base_rate" required>
-            {% for value, label in tax_rate_options %}
-              <option value="{{ value }}"{% if form.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+          <label for="tax_profile">Market / tax profile</label>
+          <select id="tax_profile" name="tax_profile" data-tax-profile-select>
+            {% for value, label in tax_profile_options %}
+              <option value="{{ value }}"{% if form.tax_profile == value %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          <p class="hint">Choose <strong>0% — no main job</strong> to use the UK personal allowance and bands. 20%, 40% or 45% applies that rate to taxable profit because a main job already uses the allowance.</p>
         </div>
+
+        <div class="tax-profile-fields" data-tax-profile-group="uk">
+          <div class="field">
+            <label for="tax_base_rate">Base tax rate</label>
+            <select id="tax_base_rate" name="tax_base_rate">
+              {% for value, label in tax_rate_options %}
+                <option value="{{ value }}"{% if form.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <p class="hint">UK sole-trader estimate: 0% uses UK bands and personal allowance; 20%, 40% or 45% applies that main-job rate to taxable profit. Class 4 NIC is added separately. Estimate only.</p>
+          </div>
+        </div>
+
+        <div class="tax-profile-fields" data-tax-profile-group="custom">
+          <div class="field">
+            <label for="custom_tax_rate">Custom tax rate (%)</label>
+            <input type="text" id="custom_tax_rate" name="custom_tax_rate" inputmode="decimal" value="{{ form.custom_tax_rate }}" placeholder="e.g. 20 or 20.5" maxlength="10">
+          </div>
+          <div class="field">
+            <label for="custom_tax_allowance">Annual tax-free allowance <span class="label-hint">optional</span></label>
+            <input type="text" id="custom_tax_allowance" name="custom_tax_allowance" inputmode="decimal" value="{{ form.custom_tax_allowance }}" placeholder="0.00" maxlength="40">
+            <p class="hint">In your chosen currency. Custom estimates use the calendar year (1 Jan–31 Dec) and carried-forward losses. Estimate only.</p>
+          </div>
+          <div class="field">
+            <label for="custom_tax_name">Estimate label <span class="label-hint">optional</span></label>
+            <input type="text" id="custom_tax_name" name="custom_tax_name" value="{{ form.custom_tax_name }}" maxlength="60" placeholder="Custom tax estimate">
+          </div>
+        </div>
+
+        <p class="hint tax-profile-fields" data-tax-profile-group="none">Profit &amp; loss only: no tax is calculated for this market. You can still track turnover, expenses and profit/loss and export the records for your accountant.</p>
+        <p class="hint">Other markets are profit &amp; loss only unless you choose the custom calculator. Always check figures with an accountant or tax authority before submitting.</p>
       </div>
     </section>
 

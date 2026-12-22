@@ -2,6 +2,21 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.1.6 — 2026-12-22
+
+- Added a prominent **UK focus and responsibility notice** across the app,
+  README, order/expense forms, CSV import, totals and tax exports.
+- Added selectable **market / tax profiles** in onboarding and Settings:
+  - UK sole-trader estimate (default, current rules);
+  - Custom flat-rate tax estimate with configurable rate, annual tax-free
+    allowance and label;
+  - Profit & loss only for Generic, United States, Canada, European Union,
+    Australia (Jul–Jun) and New Zealand (Apr–Mar).
+- Tax exports now follow the selected market/year mode and omit tax estimates
+  when profit & loss only is selected.
+- Updated tax export wording and PDF/Excel summaries for non-UK/custom
+  profiles, with explicit estimate/responsibility notes.
+
 ## 0.1.5 — 2026-12-22
 
 Initial NumDen release.

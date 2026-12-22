@@ -22,6 +22,7 @@
   <div>
     <p class="eyebrow">Batch import</p>
     <p class="hint">Only rows marked <span class="status-badge status-badge--ok">Ready</span> or <span class="status-badge status-badge--ok">Update</span> will be applied. Duplicate rows and error rows stay out. If any order or shipping totals are updated, the current ledger is backed up first.</p>
+    <p class="hint"><strong>You are responsible for checking imported values</strong> — totals, fees, taxes, refunds and duplicates — before relying on them for accounting or tax.</p>
   </div>
   {% if total_counts.ok and staged %}
     <form method="post" action="{{ url_for('confirm_csv_import') }}" data-confirm="Apply {{ total_counts.ok }} change{% if total_counts.ok != 1 %}s{% endif %}? The current ledger is backed up first.">

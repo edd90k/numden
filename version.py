@@ -5,4 +5,4 @@ for larger feature releases (0.1.x -> 0.2.0). Keep this file as the single
 source of truth; the Flatpak build and Settings page read it from here.
 """
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"

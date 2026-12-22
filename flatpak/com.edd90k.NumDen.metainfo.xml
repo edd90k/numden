@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.1.5 is the first NumDen release: a local bookkeeping app for UK sole traders with orders, expenses, CSV import, manual payouts, platform-matched turnover, UK tax estimates, tax-pack exports and backups.</p>
+        <p>NumDen 0.1.6 adds a UK-focus and responsibility disclaimer, selectable market/tax profiles (UK sole trader default, custom flat-rate estimate with allowance, or profit &amp; loss only for Generic, US, Canada, EU, Australia and New Zealand), and warnings that orders, imports, totals and tax estimates must be checked by the user.</p>
       </description>
     </release>
   </releases>

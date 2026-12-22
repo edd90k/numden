@@ -1,14 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Export to tax man · NumDen{% endblock %}
+{% block title %}{{ data.export_title }} · NumDen{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <div>
     <a class="back-link" href="{{ purl('dashboard') }}">← Dashboard</a>
     <p class="eyebrow">Tax export</p>
-    <h1 class="page-title">Export to tax man</h1>
-    <p class="page-sub">Build a quick-to-read tax pack for a UK tax year, all time, or a custom range. Nothing in the ledger changes.</p>
+    <h1 class="page-title">{{ data.export_title }}</h1>
+    <p class="page-sub">Build a quick-to-read pack for a tax year, all time, or a custom range. Nothing in the ledger changes.</p>
   </div>
+</div>
+
+<div class="alert alert--warn" role="note">
+  <strong>Estimate and responsibility notice:</strong> {{ tax_responsibility_note }}
 </div>
 
 <div class="form-layout export-layout">
@@ -23,7 +27,7 @@
           <option value="{{ option.value }}"{% if period.term == option.value %} selected{% endif %}>{{ option.label }}</option>
         {% endfor %}
       </select>
-      <p class="hint">UK tax years run <strong>6 April to 5 April</strong>. Pick “All time” for every record in the ledger, or use a custom range below.</p>
+      <p class="hint">{{ data.year_hint }} Pick “All time” for every record in the ledger, or use a custom range below.</p>
     </div>
 
     <div class="form-grid">
@@ -41,7 +45,7 @@
     <div class="export-includes">
       <p class="eyebrow">What's in the pack</p>
       <ul class="export-list">
-        <li><b>Tax pack PDF</b><span>Summary, tax estimate, every order and expense, and an attachments index — easy to read or print.</span></li>
+        <li><b>Pack PDF</b><span>Summary, profit/loss and tax estimate (when selected), every order and expense, and an attachments index — easy to read or print.</span></li>
         <li><b>Excel workbook</b><span>Summary, Orders, Expenses and Invoices sheets so your accountant can filter and check.</span></li>
         <li><b>Invoices folder</b><span>Copies of every PDF, image or receipt attached to orders and expenses in the period.</span></li>
         <li><b>One ZIP file</b><span>The whole pack bundled together, ready to email or hand over.</span></li>
@@ -71,7 +75,11 @@
         <div><span>Turnover</span><b>{{ data.summary.turnover | money }}</b></div>
         <div><span>Total expenses</span><b>{{ data.summary.total_expenses | money }}</b></div>
         <div><span>Profit / loss</span><b{% if data.summary.left_over < 0 %} class="neg"{% endif %}>{{ data.summary.left_over | money }}</b></div>
-        <div><span>Estimated tax{% if not period.tax_year %} <em>(indicative)</em>{% endif %}</span><b>{{ data.tax.total_tax | money }}</b></div>
+        {% if data.tax.tax_enabled %}
+          <div><span>Estimated tax{% if not period.tax_year %} <em>(indicative)</em>{% endif %}</span><b>{{ data.tax.total_tax | money }}</b></div>
+        {% else %}
+          <div><span>Tax calculation</span><b>Not included</b></div>
+        {% endif %}
         {% if data.summary.payment_count %}
           <div><span>Payment rows · payout to bank</span><b>{{ data.summary.payment_count }} · {{ data.summary.payout_total | money }}</b></div>
         {% endif %}
@@ -81,7 +89,7 @@
       {% if data.summary.order_count == 0 and data.expenses | length == 0 %}
         <p class="export-warning">There are no orders or expenses in this term. Try another tax year or date range.</p>
       {% endif %}
-      <p class="hint">The pack is saved in the <code>exports/</code> folder inside NumDen's data folder. In the desktop app the folder opens automatically after generating.</p>
+      <p class="hint">The pack is saved in the <code>exports/</code> folder inside NumDen's data folder. In the desktop app the folder opens automatically after generating. Check all figures and calculations yourself before submitting anything to a tax authority.</p>
     </div>
 
     {% if generated %}

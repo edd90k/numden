@@ -1507,6 +1507,16 @@ textarea:focus {
   padding-left: 20px;
 }
 
+.alert--warn {
+  border-color: rgba(255, 198, 92, 0.38);
+  background: rgba(255, 198, 92, 0.09);
+  color: var(--text);
+}
+
+.tax-profile-fields[hidden] {
+  display: none !important;
+}
+
 .form-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.85fr);
@@ -1938,6 +1948,18 @@ label {
   margin-top: 36px;
   border-top: 1px solid var(--line);
   background: var(--footer-bg);
+}
+
+.site-disclaimer {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.site-disclaimer .container {
+  max-width: 1280px;
 }
 
 .foot-inner {

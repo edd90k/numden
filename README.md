@@ -6,6 +6,12 @@ packaged as a Flatpak desktop app.
 Everything is stored in SQLite and files on your own computer — no account,
 cloud service, telemetry or subscription.
 
+> **UK focus & responsibility notice:** NumDen is mainly designed for UK sole
+> traders. Orders, imports, totals and tax estimates are provided for guidance
+> only — you are responsible for checking all figures and calculations (and
+> getting professional advice where needed) before submitting anything to a
+> tax authority. This is not tax or accounting advice.
+
 [![Latest release](https://img.shields.io/github/v/release/edd90k/numden?style=flat-square&cacheSeconds=300)](https://github.com/edd90k/numden/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-orange?style=flat-square)](LICENSE)
 [![Release workflow](https://img.shields.io/github/actions/workflow/status/edd90k/numden/release.yml?style=flat-square&label=flatpak)](https://github.com/edd90k/numden/actions/workflows/release.yml)
@@ -28,8 +34,11 @@ cloud service, telemetry or subscription.
 - **CSV import** — multi-file Shopify/Etsy orders, payments, deposits,
   statements, financial exports, historical shipping costs and NumDen exports,
   with preview, duplicate handling and safety backups.
-- **UK tax estimate** — 6 April–5 April tax years, loss carry-forward, income
-  tax bands and Class 4 NIC.
+- **Tax estimate & markets** — UK sole-trader estimate by default (6 April–5
+  April, loss carry-forward, income tax bands and Class 4 NIC); a custom
+  flat-rate calculator with optional annual allowance; or profit & loss only
+  for Generic, United States, Canada, European Union, Australia and New
+  Zealand. All estimates are guidance only — check them yourself.
 - **Tax pack** — export a ZIP containing a summary PDF, Excel workbook and
   copies of the period's invoices and receipts.
 - **Backups & restore** — manual and monthly-reminder backups, automatic safety
@@ -127,6 +136,25 @@ saves an automatic backup before applying changes.
 - Use **+ Add payout** on the dashboard or Ledger to record a bank payout
   manually, with optional fee deducted and status.
 
+## Markets & tax estimates
+
+Choose a **Market / tax profile** during first-run setup or in **Settings →
+Market & tax estimate**:
+
+- **United Kingdom (default)** — the existing UK sole-trader estimate using
+  UK tax years (6 April–5 April), carried-forward losses, UK income tax bands
+  and Class 4 NIC.
+- **Custom tax rate estimate** — your own flat percentage rate, optional
+  annual tax-free allowance and custom label. Uses the calendar year and
+  carried-forward losses.
+- **Profit & loss only** — Generic, United States, Canada, European Union,
+  Australia (1 July–30 June) and New Zealand (1 April–31 March). NumDen
+  calculates turnover, expenses and profit/loss, but no tax.
+
+All figures, imports, totals and tax calculations are estimates and your
+responsibility to verify. Always check with an accountant or the relevant tax
+authority before submitting anything. NumDen is mainly focused on UK users.
+
 ## Run from source
 
 Requirements: Python 3.10+ and pip.
@@ -183,16 +211,17 @@ The suite uses synthetic/dummy data in temporary folders and does not touch
 python3 -m unittest discover -s tests -v
 ```
 
-All 58 tests should pass. They cover setup, totals, periods, UK tax-year
-boundaries, tax estimates, loss carry-forward, attachments, notes, settings,
-themes, backups/restores, CSV import and reconciliation, platform turnover
-totals, outstanding balances, Etsy duty exclusions, Shopify financial exports,
-manual payouts, data reset, CSRF protection and launcher helpers.
+All 60 tests should pass. They cover setup, totals, periods, UK tax-year
+boundaries, tax estimates, loss carry-forward, market profiles, custom tax
+calculations, profit & loss-only markets, disclaimers, attachments, notes,
+settings, themes, backups/restores, CSV import and reconciliation, platform
+turnover totals, outstanding balances, Etsy duty exclusions, Shopify financial
+exports, manual payouts, data reset, CSRF protection and launcher helpers.
 
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.1.5`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+`0.1.6`). It appears in **Settings → About NumDen**, the footer, the Flatpak
 subject and AppStream metainfo. Releases are tagged `vX.Y.Z`.
 
 ## Project layout
@@ -221,8 +250,11 @@ numden/
 - Local, single-user app bound to `127.0.0.1` with no login; do not expose it
   directly to the internet.
 - No live Shopify/Etsy API sync — use CSV import or manual payout entry.
-- Tax figures are estimates, not tax advice. Check with HMRC or an accountant
-  before filing.
+- NumDen is mainly designed for UK sole traders. Other markets are profit &
+  loss only unless you choose the custom rate calculator.
+- Orders, imports, totals and tax figures are estimates only. You are
+  responsible for checking every value and calculation before submitting
+  anything to a tax authority. This is not tax or accounting advice.
 
 ## Developer & license
 

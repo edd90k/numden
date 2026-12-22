@@ -1461,6 +1461,196 @@ class NumDenTestCase(unittest.TestCase):
         settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
         self.assertEqual(settings["tax_base_rate"], "45")
 
+    def test_market_profiles_custom_tax_and_disclaimers(self):
+        from app import (
+            compute_tax_for_profile,
+            tax_profile_year_bounds,
+            tax_profile_year_for_date,
+            tax_profile_year_label,
+        )
+
+        # Calendar/fiscal-year helpers for the predefined markets.
+        self.assertEqual(
+            tax_profile_year_bounds("us", 2026),
+            (date(2026, 1, 1), date(2026, 12, 31)),
+        )
+        self.assertEqual(
+            tax_profile_year_bounds("australia", 2026),
+            (date(2026, 7, 1), date(2027, 6, 30)),
+        )
+        self.assertEqual(
+            tax_profile_year_bounds("new_zealand", 2026),
+            (date(2026, 4, 1), date(2027, 3, 31)),
+        )
+        self.assertEqual(tax_profile_year_for_date("australia", date(2026, 6, 30)), 2025)
+        self.assertEqual(tax_profile_year_for_date("australia", date(2026, 7, 1)), 2026)
+        self.assertEqual(tax_profile_year_for_date("new_zealand", date(2026, 3, 31)), 2025)
+        self.assertEqual(tax_profile_year_for_date("new_zealand", date(2026, 4, 1)), 2026)
+        self.assertEqual(tax_profile_year_label("us", 2026), "2026")
+        self.assertEqual(tax_profile_year_label("uk", 2026), "2026/27")
+
+        # Settings: switch to the custom flat-rate calculator.
+        token = self.csrf("/settings")
+        response = self.post(
+            "/settings/tax",
+            {
+                "_csrf": token,
+                "tax_profile": "custom",
+                "custom_tax_rate": "20.5",
+                "custom_tax_allowance": "200.00",
+                "custom_tax_name": "My tax estimate",
+                "next": "/settings#tax",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Tax and market settings saved", response.get_data(as_text=True))
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["tax_profile"], "custom")
+        self.assertEqual(settings["custom_tax_rate"], "20.5")
+        self.assertEqual(settings["custom_tax_allowance"], "200.00")
+        self.assertEqual(settings["custom_tax_name"], "My tax estimate")
+
+        # Custom estimate: 2026 profit 1000, 20.5% after 200 allowance = 164.
+        self.create_order(token, order_date="2026-06-15", name="Custom sale", total="1200.00", shipping="0.00", fees="0.00")
+        self.create_expense(token, expense_date="2026-06-16", name="Custom cost", category="material", amount="200.00")
+        with self.app.app_context():
+            from app import get_db
+
+            tax = compute_tax_for_profile(get_db(), 2026, settings)
+        self.assertEqual((tax["start"], tax["end"]), (date(2026, 1, 1), date(2026, 12, 31)))
+        self.assertEqual(tax["year_label"], "2026")
+        self.assertTrue(tax["tax_enabled"])
+        self.assertEqual(tax["tax_kind"], "custom")
+        self.assertEqual(tax["allowance_applied"], 20000)
+        self.assertEqual(tax["taxable_profit"], 80000)
+        self.assertEqual(tax["total_tax"], 16400)
+        self.assertEqual(tax["profit_after_tax"], 83600)
+        self.assertIn("20.5% custom rate", tax["rate_label"])
+
+        dash = self.client.get("/?period=all&tax_year=2026").get_data(as_text=True)
+        self.assertIn("My tax estimate", dash)
+        self.assertIn("20.5% custom rate", dash)
+        self.assertIn("Tax-free allowance", dash)
+        self.assertIn("mainly designed for UK sole traders", dash)
+        self.assertIn("you are responsible for checking", dash)
+
+        with mock.patch("app.open_folder_in_file_manager", return_value=True):
+            response = self.post(
+                "/tax-export",
+                {"_csrf": token, "term": "year:2026", "from": "", "to": ""},
+                follow_redirects=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        custom_pdf = (
+            self.data_dir / "exports" / "NumDen-Tax-Pack-2026" / "NumDen-Tax-Pack-2026.pdf"
+        ).read_bytes()
+        self.assertIn(b"My tax estimate", custom_pdf)
+        self.assertIn(b"Tax-free allowance", custom_pdf)
+        self.assertNotIn(b"Class 4 NIC", custom_pdf)
+
+        # Predefined non-UK markets are profit & loss only (no tax number).
+        response = self.post(
+            "/settings/tax",
+            {"_csrf": token, "tax_profile": "us", "next": "/settings#tax"},
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        us_dash = self.client.get("/?period=all&tax_year=2026").get_data(as_text=True)
+        self.assertIn("United States — profit &amp; loss only", us_dash)
+        self.assertIn("Not calculated", us_dash)
+        self.assertIn("No tax calculation selected", us_dash)
+        self.assertNotIn("Estimated tax to set aside", us_dash)
+        export_page = self.client.get("/tax-export?term=year:2026").get_data(as_text=True)
+        self.assertIn("Export tax pack", export_page)
+        self.assertIn("United States reports use the calendar year", export_page)
+        self.assertIn("Estimate and responsibility notice", export_page)
+        with mock.patch("app.open_folder_in_file_manager", return_value=True):
+            response = self.post(
+                "/tax-export",
+                {"_csrf": token, "term": "year:2026", "from": "", "to": ""},
+                follow_redirects=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        us_pdf = (
+            self.data_dir / "exports" / "NumDen-Tax-Pack-2026" / "NumDen-Tax-Pack-2026.pdf"
+        ).read_bytes()
+        self.assertIn(b"Profit & loss", us_pdf)
+        self.assertNotIn(b"Class 4 NIC", us_pdf)
+
+        # Invalid custom rate is rejected and does not overwrite saved values.
+        response = self.post(
+            "/settings/tax",
+            {
+                "_csrf": token,
+                "tax_profile": "custom",
+                "custom_tax_rate": "150",
+                "custom_tax_allowance": "0.00",
+                "next": "/settings#tax",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("between 0 and 100", response.get_data(as_text=True))
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["tax_profile"], "us")
+        self.assertEqual(settings["custom_tax_rate"], "20.5")
+
+        # Disclaimer/warning text is present on orders, expenses and CSV import.
+        for path in ("/orders/new", "/expenses/new", "/import/csv"):
+            html = self.client.get(path).get_data(as_text=True)
+            self.assertIn("mainly designed for UK sole traders", html)
+            self.assertIn("responsible for", html)
+        import_html = self.client.get("/import/csv").get_data(as_text=True)
+        self.assertIn("Check imported data", import_html)
+        order_html = self.client.get("/orders/new").get_data(as_text=True)
+        self.assertIn("Check your figures", order_html)
+
+    def test_setup_offers_markets_and_custom_tax_profile(self):
+        fresh_dir = Path(self.tmp.name) / "market-setup"
+        fresh = create_app(data_dir=fresh_dir, start_scheduler=False)
+        fresh.config.update(TESTING=True)
+        client = fresh.test_client()
+        html = client.get("/setup").get_data(as_text=True)
+        for text in (
+            "Market &amp; tax estimate",
+            "United Kingdom — sole trader estimate",
+            "Custom tax rate estimate",
+            "United States — profit &amp; loss only",
+            "Australia — profit &amp; loss only",
+            "mainly designed for UK sole traders",
+            "Estimate and responsibility notice",
+        ):
+            self.assertIn(text, html)
+        token = re.search(r'name="_csrf" value="([^"]+)"', html).group(1)
+        response = client.post(
+            "/setup",
+            data={
+                "_csrf": token,
+                "business_name": "Dummy Shop",
+                "currency_preset": "£",
+                "currency_custom": "",
+                "tax_profile": "custom",
+                "tax_base_rate": "20",
+                "custom_tax_rate": "22.5",
+                "custom_tax_allowance": "100.00",
+                "custom_tax_name": "Flat estimate",
+                "theme": "vstanced",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        conn = sqlite3.connect(fresh_dir / "ledger.db")
+        conn.row_factory = sqlite3.Row
+        settings = {
+            row["key"]: row["value"]
+            for row in conn.execute("SELECT key, value FROM settings").fetchall()
+        }
+        conn.close()
+        self.assertEqual(settings["tax_profile"], "custom")
+        self.assertEqual(settings["custom_tax_rate"], "22.5")
+        self.assertEqual(settings["custom_tax_allowance"], "100.00")
+        self.assertEqual(settings["custom_tax_name"], "Flat estimate")
+
     # -- migration -------------------------------------------------------
 
     def test_category_migration_from_previous_version(self):

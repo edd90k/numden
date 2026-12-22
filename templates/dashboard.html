@@ -278,77 +278,129 @@
     <div class="section-head__left">
       <span class="num">04</span>
       <div>
-        <h2 id="tax-title">Tax estimate</h2>
-        <p>UK sole trader <span class="dim">· {{ tax.year_label }} ({{ tax.start | pretty_date }} – {{ tax.end | pretty_date }})</span></p>
+        <h2 id="tax-title">{% if tax.tax_kind == 'uk' %}Tax estimate{% elif tax.tax_kind == 'custom' %}{{ tax.tax_name }}{% else %}Profit &amp; loss{% endif %}</h2>
+        <p>{{ tax.profile_label }} <span class="dim">· {{ tax.year_label }} ({{ tax.start | pretty_date }} – {{ tax.end | pretty_date }})</span></p>
       </div>
     </div>
     <div class="tax-controls">
       <a class="btn btn--accent btn--sm" href="{{ url_for('tax_export', year=tax.year_start) }}">
         <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-        Export to tax man
+        {{ tax.export_title }}
       </a>
       <form class="tax-control" method="get" action="{{ url_for('dashboard') }}">
         {% for key, value in period_query.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-        <label for="tax-year">Tax year</label>
+        <label for="tax-year">{% if tax.tax_kind == 'uk' %}Tax year{% else %}Year{% endif %}</label>
         <select id="tax-year" name="tax_year" data-auto-submit>
           {% for year in tax.year_options %}
-            <option value="{{ year }}"{% if year == tax.year_start %} selected{% endif %}>{{ year }}/{{ '%02d'|format((year + 1) % 100) }}</option>
+            <option value="{{ year }}"{% if year == tax.year_start %} selected{% endif %}>{{ tax.year_label if year == tax.year_start else (year if tax.year_mode == 'calendar' else year ~ '/' ~ '%02d'|format((year + 1) % 100)) }}</option>
           {% endfor %}
         </select>
         <button class="btn btn--sm" type="submit">Show</button>
       </form>
-      <form class="tax-control" method="post" action="{{ url_for('update_tax_settings') }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <label for="tax-base-rate">Base rate</label>
-        <select id="tax-base-rate" name="tax_base_rate" data-auto-submit>
-          {% for value, label in tax_rate_options %}
-            <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-        <button class="btn btn--sm" type="submit">Apply</button>
-      </form>
+      {% if tax.tax_kind == 'uk' %}
+        <form class="tax-control" method="post" action="{{ url_for('update_tax_settings') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <label for="tax-base-rate">Base rate</label>
+          <select id="tax-base-rate" name="tax_base_rate" data-auto-submit>
+            {% for value, label in tax_rate_options %}
+              <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn--sm" type="submit">Apply</button>
+        </form>
+      {% elif tax.tax_kind == 'custom' %}
+        <span class="hint">{{ tax.rate_label }}{% if tax.allowance_applied %} · allowance {{ tax.allowance_applied | money }}{% endif %} · <a href="{{ url_for('settings') }}#tax">change</a></span>
+      {% else %}
+        <span class="hint">No tax calculation selected · <a href="{{ url_for('settings') }}#tax">change</a></span>
+      {% endif %}
     </div>
   </div>
 
   <div class="tax-grid">
-    <article class="panel tax-card tax-card--total{% if tax.is_loss %} tax-card--loss{% endif %}">
-      <div class="tax-card__label">Estimated tax to set aside</div>
-      <div class="tax-card__value">{{ tax.total_tax | money }}</div>
-      <p class="tax-card__meta">Income tax {{ tax.income_tax | money }} <span class="dot">·</span> Class 4 NIC {{ tax.class4_nic | money }}</p>
-      {% if tax.is_loss %}
-        <p class="tax-loss">Trading loss of {{ tax.loss_created | money }}. No income tax or Class 4 NIC is due on a loss.</p>
-      {% elif tax.loss_used %}
-        <p class="tax-card__meta">{{ tax.loss_used | money }} of earlier losses used this year.</p>
-      {% endif %}
-    </article>
+    {% if tax.tax_enabled %}
+      <article class="panel tax-card tax-card--total{% if tax.is_loss %} tax-card--loss{% endif %}">
+        <div class="tax-card__label">Estimated tax to set aside</div>
+        <div class="tax-card__value">{{ tax.total_tax | money }}</div>
+        {% if tax.tax_kind == 'uk' %}
+          <p class="tax-card__meta">Income tax {{ tax.income_tax | money }} <span class="dot">·</span> Class 4 NIC {{ tax.class4_nic | money }}</p>
+        {% else %}
+          <p class="tax-card__meta">{{ tax.tax_name }} <span class="dot">·</span> {{ tax.rate_label }}</p>
+        {% endif %}
+        {% if tax.is_loss %}
+          {% if tax.tax_kind == 'uk' %}
+            <p class="tax-loss">Trading loss of {{ tax.loss_created | money }}. No income tax or Class 4 NIC is due on a loss.</p>
+          {% else %}
+            <p class="tax-loss">Trading loss of {{ tax.loss_created | money }}. No estimated tax is due on a loss.</p>
+          {% endif %}
+        {% elif tax.loss_used %}
+          <p class="tax-card__meta">{{ tax.loss_used | money }} of earlier losses used this year.</p>
+        {% endif %}
+      </article>
 
-    <article class="panel tax-card">
-      <div class="tax-card__label">Profit / loss <span class="stat__hint">turnover − allowable expenses</span></div>
-      <div class="tax-card__value tax-card__value--sm{% if tax.profit_before_loss < 0 %} neg{% endif %}">{{ tax.profit_before_loss | money }}</div>
-      <div class="tax-break">
-        <div><span>Turnover</span><b>{{ tax.turnover | money }}</b></div>
-        <div><span>Allowable expenses</span><b>{{ tax.allowable_expenses | money }}</b></div>
-        {% if tax.loss_brought_forward %}<div><span>Losses brought forward</span><b>{{ tax.loss_brought_forward | money }}</b></div>{% endif %}
-        {% if tax.loss_used %}<div><span>Losses used this year</span><b>-{{ tax.loss_used | money }}</b></div>{% endif %}
-        <div class="tax-break__total"><span>Taxable profit</span><b>{{ tax.taxable_profit | money }}</b></div>
-        {% if tax.loss_carried_forward %}<div><span>Loss carried forward</span><b>{{ tax.loss_carried_forward | money }}</b></div>{% endif %}
-      </div>
-    </article>
+      <article class="panel tax-card">
+        <div class="tax-card__label">Profit / loss <span class="stat__hint">turnover − allowable expenses</span></div>
+        <div class="tax-card__value tax-card__value--sm{% if tax.profit_before_loss < 0 %} neg{% endif %}">{{ tax.profit_before_loss | money }}</div>
+        <div class="tax-break">
+          <div><span>Turnover</span><b>{{ tax.turnover | money }}</b></div>
+          <div><span>Allowable expenses</span><b>{{ tax.allowable_expenses | money }}</b></div>
+          {% if tax.loss_brought_forward %}<div><span>Losses brought forward</span><b>{{ tax.loss_brought_forward | money }}</b></div>{% endif %}
+          {% if tax.loss_used %}<div><span>Losses used this year</span><b>-{{ tax.loss_used | money }}</b></div>{% endif %}
+          {% if tax.tax_kind == 'custom' and tax.allowance_applied %}<div><span>Tax-free allowance</span><b>-{{ tax.allowance_applied | money }}</b></div>{% endif %}
+          <div class="tax-break__total"><span>Taxable profit</span><b>{{ tax.taxable_profit | money }}</b></div>
+          {% if tax.loss_carried_forward %}<div><span>Loss carried forward</span><b>{{ tax.loss_carried_forward | money }}</b></div>{% endif %}
+        </div>
+      </article>
 
-    <article class="panel tax-card">
-      <div class="tax-card__label">Estimate breakdown</div>
-      <div class="tax-break">
-        <div><span>Income tax</span><b>{{ tax.income_tax | money }}</b></div>
-        <div><span>Class 4 NIC</span><b>{{ tax.class4_nic | money }}</b></div>
-        <div class="tax-break__total"><span>Total estimated tax</span><b>{{ tax.total_tax | money }}</b></div>
-        {% if tax.profit_before_loss > 0 %}<div><span>Profit after estimated tax</span><b>{{ tax.profit_after_tax | money }}</b></div>{% endif %}
-        <div><span>Base rate used</span><b class="tax-rate-used">{{ tax.rate_label }}</b></div>
-      </div>
-    </article>
+      <article class="panel tax-card">
+        <div class="tax-card__label">Estimate breakdown</div>
+        <div class="tax-break">
+          {% if tax.tax_kind == 'uk' %}
+            <div><span>Income tax</span><b>{{ tax.income_tax | money }}</b></div>
+            <div><span>Class 4 NIC</span><b>{{ tax.class4_nic | money }}</b></div>
+          {% else %}
+            <div><span>{{ tax.tax_name }}</span><b>{{ tax.income_tax | money }}</b></div>
+          {% endif %}
+          <div class="tax-break__total"><span>Total estimated tax</span><b>{{ tax.total_tax | money }}</b></div>
+          {% if tax.profit_before_loss > 0 %}<div><span>Profit after estimated tax</span><b>{{ tax.profit_after_tax | money }}</b></div>{% endif %}
+          <div><span>Rate used</span><b class="tax-rate-used">{{ tax.rate_label }}</b></div>
+        </div>
+      </article>
+    {% else %}
+      <article class="panel tax-card">
+        <div class="tax-card__label">Tax calculation</div>
+        <div class="tax-card__value tax-card__value--sm">Not calculated</div>
+        <p class="tax-card__meta">Profit &amp; loss only for {{ tax.jurisdiction }}.</p>
+      </article>
+
+      <article class="panel tax-card">
+        <div class="tax-card__label">Profit / loss <span class="stat__hint">turnover − allowable expenses</span></div>
+        <div class="tax-card__value tax-card__value--sm{% if tax.profit_before_loss < 0 %} neg{% endif %}">{{ tax.profit_before_loss | money }}</div>
+        <div class="tax-break">
+          <div><span>Turnover</span><b>{{ tax.turnover | money }}</b></div>
+          <div><span>Allowable expenses</span><b>{{ tax.allowable_expenses | money }}</b></div>
+          <div class="tax-break__total"><span>Profit / loss</span><b>{{ tax.profit_before_loss | money }}</b></div>
+        </div>
+      </article>
+
+      <article class="panel tax-card">
+        <div class="tax-card__label">What is included</div>
+        <div class="tax-break">
+          <div><span>Turnover and expenses</span><b>Yes</b></div>
+          <div><span>Profit / loss</span><b>Yes</b></div>
+          <div><span>Tax estimate</span><b>Not included</b></div>
+          <div><span>Export pack</span><b>P&amp;L + records</b></div>
+        </div>
+      </article>
+    {% endif %}
   </div>
 
-  <p class="hint tax-note">Estimate only, assuming all logged expenses are allowable and trading losses are carried forward against later profits. {{ tax.rate_label }}. Class 4 NIC is estimated at 6% between £12,570 and £50,270 and 2% above. Uses England/Wales/NI rates from 2024/25 onwards; Scotland has different income tax bands. Not tax advice.</p>
+  <p class="hint tax-note">
+    {% if tax.tax_kind == 'uk' %}Estimate only, assuming all logged expenses are allowable and trading losses are carried forward against later profits. {{ tax.rate_label }}. Class 4 NIC is estimated at 6% between £12,570 and £50,270 and 2% above. Uses England/Wales/NI rates from 2024/25 onwards; Scotland has different income tax bands.
+    {% elif tax.tax_kind == 'custom' %}Estimate only: {{ tax.rate_label }} applied to profit after carried-forward losses and any annual allowance; calendar year.
+    {% else %}{{ tax.profile_label }} — profit &amp; loss only; no tax is calculated.{% endif %}
+    {{ tax_responsibility_note }}
+  </p>
 </section>
 
 <section class="section" id="notes" aria-labelledby="notes-title">

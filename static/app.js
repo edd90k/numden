@@ -110,6 +110,29 @@
     }
   }
 
+  // Show the relevant market/custom tax fields on setup and settings.
+  function syncTaxProfileFields() {
+    var select = document.querySelector("[data-tax-profile-select]");
+    if (!select) return;
+    var value = select.value;
+    document.querySelectorAll("[data-tax-profile-group]").forEach(function (group) {
+      var groupName = group.getAttribute("data-tax-profile-group");
+      var show = false;
+      if (groupName === value) show = true;
+      if (groupName === "none" && value !== "uk" && value !== "custom") show = true;
+      group.hidden = !show;
+    });
+  }
+  document.addEventListener("change", function (event) {
+    if (
+      event.target.matches &&
+      event.target.matches("[data-tax-profile-select]")
+    ) {
+      syncTaxProfileFields();
+    }
+  });
+  syncTaxProfileFields();
+
   // Live order calculator on the order form.
   var card = document.querySelector("[data-order-calc]");
   if (!card) return;
