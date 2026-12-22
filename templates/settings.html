@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% from "_macros.html" import currency_picker, theme_picker with context %}
+{% block title %}Settings · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ purl('dashboard') }}">← Dashboard</a>
+    <p class="eyebrow">Settings</p>
+    <h1 class="page-title">Shop settings</h1>
+    <p class="page-sub">Shop details, expense categories and the state of your monthly backups.</p>
+  </div>
+</div>
+
+<div class="settings-grid">
+  <div class="side-stack">
+  <form class="panel form" method="post" action="{{ url_for('settings') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="eyebrow">Shop details</p>
+
+    <div class="field">
+      <label for="business_name">Business name</label>
+      <input type="text" id="business_name" name="business_name" value="{{ settings.business_name }}" maxlength="80" required>
+      <p class="hint">Shown at the top of the dashboard.</p>
+    </div>
+
+    <div class="field">
+      <label for="default_period">Default dashboard period</label>
+      <select id="default_period" name="default_period">
+        {% for value, label in period_options %}
+          <option value="{{ value }}"{% if settings.default_period == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Used when you open NumDen, click the logo or follow a plain Dashboard link. You can still switch periods at any time.</p>
+    </div>
+
+    {% set preset_symbols = currency_presets | map(attribute='0') | list %}
+    {% set custom_currency = settings.currency if settings.currency not in preset_symbols else '' %}
+    <div class="field">
+      <label>Currency symbol</label>
+      {{ currency_picker(settings.currency, custom_currency) }}
+      <p class="hint">Used for every amount. Changing it changes the symbol only — it does not convert existing values.</p>
+    </div>
+
+    <div class="field field--full">
+      <label>Theme</label>
+      {{ theme_picker(settings.theme) }}
+      <p class="hint">Pick a palette. It previews live as you select it and saves with this form.</p>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">Save settings</button>
+    </div>
+  </form>
+
+  <form class="panel form" id="tax" method="post" action="{{ url_for('update_tax_settings') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ url_for('settings') }}#tax">
+    <p class="eyebrow">Tax estimate (UK)</p>
+
+    <div class="field">
+      <label for="settings-tax-base-rate">Base income tax rate</label>
+      <select id="settings-tax-base-rate" name="tax_base_rate" required>
+        {% for value, label in tax_rate_options %}
+          <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Your main job's tax band. Pick <strong>0% — no main job</strong> to use the UK personal allowance and bands; 20%, 40% or 45% applies that rate to all taxable profit because the main job already uses the allowance.</p>
+      <p class="hint">Estimates use UK tax years (6 April–5 April), carried-forward trading losses and Class 4 NIC (6% between £12,570 and £50,270, 2% above). England/Wales/NI rates from 2024/25; Scotland differs.</p>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">Save tax setting</button>
+    </div>
+  </form>
+  </div>
+
+  <div class="side-stack">
+  <div class="panel" id="backups">
+    <p class="eyebrow">Backups &amp; restore</p>
+    <dl class="backup-facts">
+      <div>
+        <dt>Reminder</dt>
+        <dd>When opened, if the latest backup is {{ backup_interval_days }} days old</dd>
+      </div>
+      <div>
+        <dt>Latest backup</dt>
+        <dd>
+          {% if latest_backup %}
+            {{ latest_backup.name }} <span class="dim">({{ latest_backup.size | filesize }})</span>
+          {% else %}
+            None yet
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Next reminder</dt>
+        <dd>
+          {% if latest_backup %}
+            {{ latest_backup.next_due | datetime_local }}
+          {% else %}
+            As soon as there is a sale, expense or note to back up
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Retention</dt>
+        <dd>Last {{ backup_keep }} backups</dd>
+      </div>
+      <div>
+        <dt>Location</dt>
+        <dd><code>backups/</code> in NumDen's data folder</dd>
+      </div>
+      <div>
+        <dt>Auto backup</dt>
+        <dd>On launch if the latest backup is over 24 hours old</dd>
+      </div>
+    </dl>
+
+    <p class="hint">NumDen doesn't rely on a background service. When you open the app and the latest backup is {{ backup_interval_days }} days old — or there isn't one yet — it shows a monthly reminder. Each backup is one <code>.tar.gz</code> with a consistent database copy, every uploaded file and a manifest.</p>
+    <p class="hint">Backups stay on this computer. Use <strong>Open backup folder</strong> and copy the folder to another drive or cloud storage now and then for off-machine protection.</p>
+
+    <div class="backup-actions">
+      <form method="post" action="{{ url_for('backup_now') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('settings') }}#backups">
+        <button class="btn btn--accent" type="submit">Take backup</button>
+      </form>
+      <form method="post" action="{{ url_for('open_backups_folder') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('settings') }}#backups">
+        <button class="btn" type="submit">Open backup folder</button>
+      </form>
+    </div>
+
+    <div class="restore-upload">
+      <p class="eyebrow">Restore from backup file</p>
+      <p class="hint">Choose a NumDen backup from anywhere on your computer (<code>.tar.gz</code>, <code>.tgz</code> or <code>.zip</code>). This replaces the current ledger, uploads and categories; a safety backup of the current data is saved first.</p>
+      <form class="import-form" method="post" action="{{ url_for('restore_backup_upload') }}" enctype="multipart/form-data" data-confirm="Restore this backup file? It replaces the current ledger, uploads and categories. A safety backup of the current data is saved first.">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label class="sr-only" for="restore-backup-file">Backup file</label>
+        <input type="file" id="restore-backup-file" name="backup" accept=".tar.gz,.tgz,.zip,application/gzip,application/zip" required>
+        <button class="btn btn--accent" type="submit">Restore backup</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="panel" id="about">
+    <p class="eyebrow">About NumDen</p>
+    <dl class="backup-facts">
+      <div>
+        <dt>Version</dt>
+        <dd><code>v{{ app_version }}</code></dd>
+      </div>
+      <div>
+        <dt>Edition</dt>
+        <dd>Desktop Flatpak</dd>
+      </div>
+      <div>
+        <dt>Tagline</dt>
+        <dd>Sole traders book</dd>
+      </div>
+    </dl>
+    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.4 → 0.1.5).</p>
+    <form method="post" action="{{ url_for('open_data_folder') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('settings') }}#about">
+      <button class="btn btn--sm" type="submit">Open data folder</button>
+    </form>
+  </div>
+  </div>
+</div>
+
+<section class="section" id="categories" aria-labelledby="categories-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">01</span>
+      <div>
+        <h2 id="categories-title">Expense categories</h2>
+        <p>These are the choices in the expense dropdown. Rename built-ins, change where they count, or add your own.</p>
+      </div>
+    </div>
+    <a class="btn btn--accent" href="{{ url_for('new_category') }}">+ Add category</a>
+  </div>
+
+  <div class="panel category-list">
+    {% for c in category_list %}
+      <div class="category-item">
+        <div class="category-item__main">
+          <div class="category-item__title">
+            <span class="tag tag--{{ c.key }}">{{ category_pill(c.key) }}</span>
+            <a class="row-link" href="{{ url_for('edit_category', key=c.key) }}">{{ c.label }}</a>
+            {% if c.is_builtin %}
+              <span class="mini-badge">Built-in</span>
+            {% else %}
+              <span class="mini-badge mini-badge--custom">Custom</span>
+            {% endif %}
+          </div>
+          <p class="category-item__hint">{{ c.hint or 'No hint.' }}</p>
+        </div>
+        <div class="category-item__meta">
+          <span class="bucket-badge">{{ buckets[c.bucket] }}</span>
+          <span class="dim">{{ category_usage.get(c.key, 0) }} used</span>
+          <a class="btn btn--sm" href="{{ url_for('edit_category', key=c.key) }}">Edit</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <p class="hint category-footnote">Built-in categories can be renamed or regrouped but not deleted, so old expenses never lose their label. Custom categories can be removed once no expenses use them.</p>
+</section>
+
+<section class="section" id="import" aria-labelledby="import-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">02</span>
+      <div>
+        <h2 id="import-title">CSV import</h2>
+        <p>Separate from backups: import Shopify/Etsy orders and payments from CSV files.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel import-panel">
+    <p class="eyebrow">CSV import — orders &amp; payments</p>
+    <p class="hint">Select one or several files at once: Shopify orders, Shopify payouts, Etsy sold orders, Etsy direct-checkout payments, Etsy deposits, historical shipping costs or NumDen CSVs. Review the combined preview before importing; duplicates are skipped and a safety backup is saved first. This does not restore a full backup — use <strong>Restore from backup file</strong> above for that.</p>
+    <div class="backup-actions">
+      <a class="btn btn--accent" href="{{ url_for('import_csv') }}">Import CSV files</a>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="backup-list-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">03</span>
+      <div>
+        <h2 id="backup-list-title">Saved backup archives</h2>
+        <p>{{ backups|length }} archive{% if backups|length != 1 %}s{% endif %} kept in <code>data/backups/</code> — press Restore on a row to roll back</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel table-wrap">
+    {% if backups %}
+      <table class="ledger ledger--compact">
+        <thead>
+          <tr>
+            <th scope="col">Archive</th>
+            <th scope="col">Created</th>
+            <th scope="col" class="num">Size</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in backups %}
+            <tr>
+              <td class="mono" data-label="Archive"><a class="row-link backup-name" href="{{ url_for('download_backup', name=b.name) }}">{{ b.name }}</a></td>
+              <td class="nowrap" data-label="Created">{{ b.mtime | datetime_local }}</td>
+              <td class="num mono" data-label="Size">{{ b.size | filesize }}</td>
+              <td class="actions">
+                <form method="post" action="{{ url_for('restore_backup', name=b.name) }}" data-confirm="Restore {{ b.name }}? This replaces the current ledger and uploads. A safety backup of the current data is saved first.">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <button class="btn btn--sm" type="submit">Restore</button>
+                </form>
+                <a class="icon-btn" href="{{ url_for('download_backup', name=b.name) }}" title="Download backup" aria-label="Download backup {{ b.name }}">↓</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty empty--small">
+        <h3>No backups yet</h3>
+        <p>The first one is created automatically once there is data to save, or press “Take backup” above.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="panel restore-note">
+    <p class="eyebrow">Restoring a backup</p>
+    <p class="hint">Use <strong>Restore from backup file</strong> for any <code>.tar.gz</code>, <code>.tgz</code> or <code>.zip</code> backup from your computer (including older backup files), or press <strong>Restore</strong> on an archive above. The current ledger is saved as a safety backup first.</p>
+  </div>
+</section>
+
+<section class="section" id="reset" aria-labelledby="reset-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">04</span>
+      <div>
+        <h2 id="reset-title">Reset data</h2>
+        <p>Clear imported or test records without touching your settings, categories, invoices or backups.</p>
+      </div>
+    </div>
+  </div>
+
+  <form class="panel reset-panel" method="post" action="{{ url_for('reset_data') }}" data-confirm="Reset the selected data? A safety backup is created first, but this removes those records from the live ledger.">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="reset-options">
+      <label class="check-field" for="clear_orders">
+        <input type="checkbox" id="clear_orders" name="clear_orders" value="1" checked>
+        <span><b>Orders</b><small>All orders and their attached files. Handy before importing fresh Etsy/Shopify orders.</small></span>
+      </label>
+      <label class="check-field" for="clear_payments">
+        <input type="checkbox" id="clear_payments" name="clear_payments" value="1" checked>
+        <span><b>Payments &amp; payouts</b><small>All imported Shopify/Etsy payment, fee and payout rows.</small></span>
+      </label>
+      <label class="check-field" for="clear_expenses">
+        <input type="checkbox" id="clear_expenses" name="clear_expenses" value="1">
+        <span><b>Expenses</b><small>Manually entered expenses and their receipt files. Left unticked by default.</small></span>
+      </label>
+      <label class="check-field" for="clear_notes">
+        <input type="checkbox" id="clear_notes" name="clear_notes" value="1" checked>
+        <span><b>Notes</b><small>Dashboard notes.</small></span>
+      </label>
+      <label class="check-field" for="clear_recurring">
+        <input type="checkbox" id="clear_recurring" name="clear_recurring" value="1" checked>
+        <span><b>Recurring templates</b><small>Monthly bill templates; already-posted expenses stay unless Expenses is ticked.</small></span>
+      </label>
+    </div>
+    <p class="hint">Not cleared: business settings, currency, theme, tax rate, expense categories, exports, backup archives and the backups folder.</p>
+    <label class="check-field reset-confirm" for="confirm_reset">
+      <input type="checkbox" id="confirm_reset" name="confirm_reset" value="1" required>
+      <span>I understand this clears the ticked data from the live ledger (a safety backup is saved first).</span>
+    </label>
+    <div class="form-actions">
+      <button class="btn btn--danger" type="submit">Reset selected data</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

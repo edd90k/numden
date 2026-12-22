@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{% if recurring %}Edit recurring expense{% else %}New recurring expense{% endif %} · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ url_for('recurring_list') }}">← Recurring expenses</a>
+    <p class="eyebrow">{% if recurring %}Edit recurring expense{% else %}New recurring expense{% endif %}</p>
+    <h1 class="page-title">{% if recurring %}Edit recurring bill{% else %}Add a recurring bill{% endif %}</h1>
+    <p class="page-sub">Save the details once, then post it as an expense when the bill comes around each month.</p>
+  </div>
+</div>
+
+{% if errors %}
+  <div class="alert alert--error" role="alert">
+    <strong>Check these before saving:</strong>
+    <ul>
+      {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ action_url }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="field field--full">
+        <label for="recurring-name">Name</label>
+        <input type="text" id="recurring-name" name="name" value="{{ form.name }}" placeholder="e.g. Shopify monthly plan, domain renewal" maxlength="120" required autofocus>
+      </div>
+      <div class="field">
+        <label for="recurring-category">Category</label>
+        <select id="recurring-category" name="category" required>
+          {% for key, info in categories.items() %}
+            <option value="{{ key }}"{% if form.category == key %} selected{% endif %}>{{ info.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="recurring-amount">Cost</label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="recurring-amount" name="amount" inputmode="decimal" value="{{ form.amount }}" placeholder="0.00" autocomplete="off" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="recurring-vendor">Where from <span class="label-hint">optional</span></label>
+        <input type="text" id="recurring-vendor" name="vendor" value="{{ form.vendor }}" placeholder="e.g. Shopify, supplier" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="recurring-day">Day of month</label>
+        <input type="number" id="recurring-day" name="day_of_month" value="{{ form.day_of_month }}" min="1" max="28" required>
+        <p class="hint">1–28, so every month has that day. Used as the expense date when posted.</p>
+      </div>
+      <div class="field field--full">
+        <label for="recurring-notes">Notes <span class="label-hint">optional</span></label>
+        <textarea id="recurring-notes" name="notes" rows="3" maxlength="1000" placeholder="What it covers, plan details…">{{ form.notes }}</textarea>
+      </div>
+      <div class="field field--full">
+        <label class="check-field" for="recurring-active">
+          <input type="checkbox" id="recurring-active" name="active" value="1"{% if form.active %} checked{% endif %}>
+          <span>Active — show “Post this month” on the recurring list</span>
+        </label>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">{% if recurring %}Save changes{% else %}Save recurring bill{% endif %}</button>
+      <a class="btn" href="{{ url_for('recurring_list') }}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel info-card">
+      <p class="eyebrow">How it works</p>
+      <p>Recurring bills are templates. They never change your totals until you click <strong>Post this month</strong> on the Recurring page.</p>
+      <p>Each month can be posted once, creating a normal expense you can edit or delete like any other.</p>
+    </div>
+    {% if recurring %}
+      <div class="panel panel--danger">
+        <p class="eyebrow">Danger zone</p>
+        <p class="hint">Deleting this recurring template does not delete expenses already posted from it.</p>
+        <form method="post" action="{{ delete_url }}" data-confirm="Delete this recurring template?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn btn--danger" type="submit">Delete recurring expense</button>
+        </form>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

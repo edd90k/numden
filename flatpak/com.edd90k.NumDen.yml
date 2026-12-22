@@ -1,0 +1,42 @@
+app-id: com.edd90k.NumDen
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: numden
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+build-options:
+  # Python dependencies are installed with pip during the build. The canonical
+  # no-SDK build used by CI and local releases is ./build-flatpak.sh.
+  build-args:
+    - --share=network
+modules:
+  - name: numden
+    buildsystem: simple
+    build-commands:
+      - install -d /app/bin /app/share/numden/site-packages /app/share/applications /app/share/icons/hicolor/256x256/apps /app/share/metainfo /app/share/doc/numden
+      - install -m 644 app.py backup.py wsgi.py desktop_launcher.py tax_export.py version.py csv_import.py requirements.txt /app/share/numden/
+      - cp -r templates static /app/share/numden/
+      - install -m 644 LICENSE NOTICE THIRD_PARTY_NOTICES.md /app/share/doc/numden/
+      - python3 -m pip install --quiet --disable-pip-version-check --no-compile --target /app/share/numden/site-packages -r requirements.txt pywebview==6.2.1
+      - find /app/share/numden/site-packages -type f -name "*.so" -delete
+      - find /app/share/numden/site-packages -type d -name "__pycache__" -prune -exec rm -rf {} +
+      - find /app/share/numden -type d -name "__pycache__" -prune -exec rm -rf {} +
+      - find /app/share/numden -type f -name "*.pyc" -delete
+      - |
+        printf '%s\n' '#!/bin/sh' 'HERE=/app/share/numden' 'export PYTHONPATH="$HERE/site-packages:$HERE"' 'export PYTHONDONTWRITEBYTECODE=1' 'exec /usr/bin/python3 "$HERE/desktop_launcher.py" "$@"' > /app/bin/numden
+        chmod 755 /app/bin/numden
+      - install -m 644 flatpak/com.edd90k.NumDen.desktop /app/share/applications/com.edd90k.NumDen.desktop
+      - install -m 644 flatpak/com.edd90k.NumDen.png /app/share/icons/hicolor/256x256/apps/com.edd90k.NumDen.png
+      - |
+        VERSION="$(PYTHONPATH=. python3 -c 'from version import __version__; print(__version__)')"
+        sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/$(date -u +%F)/g" \
+          flatpak/com.edd90k.NumDen.metainfo.xml \
+          > /app/share/metainfo/com.edd90k.NumDen.metainfo.xml
+    sources:
+      - type: dir
+        path: ..

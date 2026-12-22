@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · {{ title }} · NumDen{% endblock %}
+
+{% block content %}
+<section class="error-page">
+  <p class="eyebrow">Error {{ code }}</p>
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="page-sub">{{ message }}</p>
+  <div class="error-actions">
+    <a class="btn btn--accent" href="{{ url_for('dashboard') }}">Back to dashboard</a>
+  </div>
+</section>
+{% endblock %}

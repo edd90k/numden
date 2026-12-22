@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+{% from "_macros.html" import file_chips, pencil_icon, trash_icon, copy_icon %}
+
+{% block title %}Ledger · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ purl('dashboard') }}">← Dashboard</a>
+    <p class="eyebrow">Full ledger</p>
+    <h1 class="page-title">Search &amp; ledger</h1>
+    <p class="page-sub">Find any order or expense, filter by platform, status, category or missing receipts, and export the filtered rows as CSV.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn--accent" href="{{ url_for('import_csv') }}">Import CSV files</a>
+  </div>
+</div>
+
+<form class="panel ledger-filters" method="get" action="{{ url_for('ledger') }}">
+  <div class="filter-grid">
+    <div class="field filter-field--wide">
+      <label for="ledger-q">Search</label>
+      <input type="search" id="ledger-q" name="q" value="{{ q }}" maxlength="120" placeholder="Order, customer, platform, vendor, note or category…">
+    </div>
+    <div class="field">
+      <label for="ledger-type">Show</label>
+      <select id="ledger-type" name="type">
+        <option value="all"{% if kind == 'all' %} selected{% endif %}>Orders + expenses + payments</option>
+        <option value="orders"{% if kind == 'orders' %} selected{% endif %}>Orders only</option>
+        <option value="expenses"{% if kind == 'expenses' %} selected{% endif %}>Expenses only</option>
+        <option value="payments"{% if kind == 'payments' %} selected{% endif %}>Payments only</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-period">Period</label>
+      <select id="ledger-period" name="period">
+        {% for value, label in period_options %}
+          <option value="{{ value }}"{% if period.key == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+        <option value="custom"{% if period.key == 'custom' %} selected{% endif %}>Custom range</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-from">Custom from</label>
+      <input type="date" id="ledger-from" name="from" value="{{ period.custom_from }}">
+    </div>
+    <div class="field">
+      <label for="ledger-to">Custom to</label>
+      <input type="date" id="ledger-to" name="to" value="{{ period.custom_to }}">
+    </div>
+    <div class="field">
+      <label for="ledger-platform">Platform</label>
+      <select id="ledger-platform" name="platform">
+        <option value="">Any platform</option>
+        {% for p in platforms %}
+          <option value="{{ p }}"{% if p.lower() == platform.lower() %} selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-status">Order status</label>
+      <select id="ledger-status" name="status">
+        <option value="">Any status</option>
+        {% for value, label in order_statuses.items() %}
+          <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-category">Expense category</label>
+      <select id="ledger-category" name="category">
+        <option value="">Any category</option>
+        {% for cat in category_list %}
+          <option value="{{ cat.key }}"{% if category == cat.key %} selected{% endif %}>{{ cat.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-receipt">Receipt</label>
+      <select id="ledger-receipt" name="receipt">
+        <option value="">Any receipt state</option>
+        <option value="missing"{% if receipt == 'missing' %} selected{% endif %}>Receipt missing flagged</option>
+        <option value="with"{% if receipt == 'with' %} selected{% endif %}>Has attachment</option>
+        <option value="none"{% if receipt == 'none' %} selected{% endif %}>No attachment</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-ptype">Payment type</label>
+      <select id="ledger-ptype" name="ptype">
+        <option value="">Any payment type</option>
+        {% for value, label in payment_kinds.items() %}
+          <option value="{{ value }}"{% if payment_kind == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ledger-sort">Sort</label>
+      <select id="ledger-sort" name="sort">
+        <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest first</option>
+        <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Oldest first</option>
+        <option value="amount"{% if sort == 'amount' %} selected{% endif %}>Largest amount</option>
+      </select>
+    </div>
+  </div>
+  <div class="filter-actions">
+    <button class="btn btn--accent" type="submit">Apply filters</button>
+    <a class="btn" href="{{ url_for('ledger') }}">Reset</a>
+    <span class="filter-actions__spacer"></span>
+    <a class="btn btn--sm" href="{{ url_for('ledger_export', **order_export_query) }}">Export orders CSV</a>
+    <a class="btn btn--sm" href="{{ url_for('ledger_export', **expense_export_query) }}">Export expenses CSV</a>
+    <a class="btn btn--sm" href="{{ url_for('ledger_export', **payment_export_query) }}">Export payments CSV</a>
+  </div>
+</form>
+
+<div class="ledger-summary">
+  <div><span>Orders shown</span><b>{{ orders | length }}</b></div>
+  <div><span>Order turnover (net)</span><b>{{ ledger_totals.turnover | money }}</b></div>
+  <div><span>Order fees &amp; postage</span><b>{{ ledger_totals.order_costs | money }}</b></div>
+  <div><span>Expenses shown</span><b>{{ ledger_totals.expenses | money }}</b></div>
+  <div><span>Receipts missing</span><b{% if ledger_totals.receipts_missing %} class="neg"{% endif %}>{{ ledger_totals.receipts_missing }}</b></div>
+  {% if kind in ['all', 'payments'] %}
+    <div><span>Payment turnover</span><b>{{ ledger_totals.payment_turnover | money }}</b></div>
+    <div><span>Payout to bank (received)</span><b>{{ ledger_totals.payout_total | money }}</b></div>
+  {% endif %}
+</div>
+
+{% if kind in ['all', 'orders'] %}
+<section class="section" id="orders" aria-labelledby="ledger-orders-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">01</span>
+      <div>
+        <h2 id="ledger-orders-title">Orders</h2>
+        <p>{{ period.label }} <span class="dim">· {{ orders | length }} shown</span></p>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if orders|length > 10 %}
+        <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-orders-table" data-collapsed-label="Show all {{ orders|length }} orders" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ orders|length }} orders</button>
+      {% endif %}
+      <a class="btn btn--accent" href="{{ url_for('new_order') }}">+ New order</a>
+    </div>
+  </div>
+  <div class="panel table-wrap">
+    {% if orders %}
+      <table class="ledger ledger--orders{% if orders|length > 10 %} is-collapsed{% endif %}" id="ledger-orders-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Order / customer</th>
+            <th scope="col">Platform</th>
+            <th scope="col" class="num">Total</th>
+            <th scope="col" class="num">Refund</th>
+            <th scope="col" class="num">Net total</th>
+            <th scope="col" class="num">Left over</th>
+            <th scope="col">Files</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+            <tr class="{% if loop.index0 >= 10 %}is-extra{% endif %}">
+              <td class="mono nowrap" data-label="Date">{{ o.order_date | pretty_date }}</td>
+              <td class="cell-main" data-label="Order">
+                <a class="row-link" href="{{ url_for('edit_order', order_id=o.id, next=request.full_path) }}">{{ o.name }}</a>
+                {% if o.status != 'paid' %}<span class="status-badge status-badge--{{ o.status }}">{{ order_statuses.get(o.status, 'Paid') }}</span>{% endif %}
+                {% if o.notes %}<span class="cell-sub" title="{{ o.notes }}">{{ o.notes }}</span>{% endif %}
+              </td>
+              <td data-label="Platform"><span class="tag">{{ o.platform }}</span></td>
+              <td class="num mono" data-label="Total">{{ o.total_cents | money }}</td>
+              <td class="num mono muted" data-label="Refund">{% if o.refund_cents %}{{ o.refund_cents | money }}{% else %}—{% endif %}</td>
+              <td class="num mono" data-label="Net total">{{ o.net_cents | money }}</td>
+              <td class="num mono strong{% if o.left_cents < 0 %} neg{% endif %}" data-label="Left over">{{ o.left_cents | money }}</td>
+              <td data-label="Files">{{ file_chips(order_files.get(o.id, [])) }}</td>
+              <td class="actions">
+                <a class="icon-btn" href="{{ url_for('edit_order', order_id=o.id, next=request.full_path) }}" title="Edit order" aria-label="Edit order {{ o.name }}">{{ pencil_icon() }}</a>
+                <a class="icon-btn" href="{{ url_for('copy_order', order_id=o.id) }}" title="Duplicate order" aria-label="Duplicate order {{ o.name }}">{{ copy_icon() }}</a>
+                <form method="post" action="{{ url_for('delete_order', order_id=o.id) }}" data-confirm="Delete this order and its attachments?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ request.full_path }}">
+                  <button class="icon-btn icon-btn--danger" type="submit" title="Delete order" aria-label="Delete order {{ o.name }}">{{ trash_icon() }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty empty--small">
+        <h3>No orders match these filters</h3>
+        <p>Try a wider period, clear the search or reset the filters.</p>
+        <div class="empty__actions"><a class="btn" href="{{ url_for('ledger') }}">Reset filters</a></div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if kind in ['all', 'expenses'] %}
+<section class="section" id="expenses" aria-labelledby="ledger-expenses-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">{{ '02' if kind == 'all' else '01' }}</span>
+      <div>
+        <h2 id="ledger-expenses-title">Expenses</h2>
+        <p>{{ period.label }} <span class="dim">· {{ expenses | length }} shown</span></p>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if expenses|length > 10 %}
+        <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-expenses-table" data-collapsed-label="Show all {{ expenses|length }} expenses" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ expenses|length }} expenses</button>
+      {% endif %}
+      <a class="btn btn--accent" href="{{ url_for('new_expense') }}">+ Add expense</a>
+    </div>
+  </div>
+  <div class="panel table-wrap">
+    {% if expenses %}
+      <table class="ledger ledger--expenses{% if expenses|length > 10 %} is-collapsed{% endif %}" id="ledger-expenses-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Name</th>
+            <th scope="col">Category</th>
+            <th scope="col">Where from</th>
+            <th scope="col" class="num">Cost</th>
+            <th scope="col">Receipt</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in expenses %}
+            <tr class="{% if loop.index0 >= 10 %}is-extra{% endif %}">
+              <td class="mono nowrap" data-label="Date">{{ e.expense_date | pretty_date }}</td>
+              <td class="cell-main" data-label="Name">
+                <a class="row-link" href="{{ url_for('edit_expense', expense_id=e.id, next=request.full_path) }}">{{ e.name }}</a>
+                {% if e.receipt_missing %}<span class="status-badge status-badge--warn">Receipt missing</span>{% endif %}
+                {% if e.notes %}<span class="cell-sub" title="{{ e.notes }}">{{ e.notes }}</span>{% endif %}
+              </td>
+              <td data-label="Category"><span class="tag tag--{{ e.category }}">{{ category_pill(e.category) }}</span></td>
+              <td data-label="Where from">{{ e.vendor or '—' }}</td>
+              <td class="num mono strong" data-label="Cost">{{ e.amount_cents | money }}</td>
+              <td data-label="Receipt">{{ file_chips(expense_files.get(e.id, [])) }}</td>
+              <td class="actions">
+                <a class="icon-btn" href="{{ url_for('edit_expense', expense_id=e.id, next=request.full_path) }}" title="Edit expense" aria-label="Edit expense {{ e.name }}">{{ pencil_icon() }}</a>
+                <a class="icon-btn" href="{{ url_for('copy_expense', expense_id=e.id) }}" title="Duplicate expense" aria-label="Duplicate expense {{ e.name }}">{{ copy_icon() }}</a>
+                <form method="post" action="{{ url_for('delete_expense', expense_id=e.id) }}" data-confirm="Delete this expense and its attachments?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ request.full_path }}">
+                  <button class="icon-btn icon-btn--danger" type="submit" title="Delete expense" aria-label="Delete expense {{ e.name }}">{{ trash_icon() }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty empty--small">
+        <h3>No expenses match these filters</h3>
+        <p>Try a wider period, clear the search or reset the filters.</p>
+        <div class="empty__actions"><a class="btn" href="{{ url_for('ledger') }}">Reset filters</a></div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if kind in ['all', 'payments'] %}
+<section class="section" id="payments" aria-labelledby="ledger-payments-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">{{ '03' if kind == 'all' else '01' }}</span>
+      <div>
+        <h2 id="ledger-payments-title">Payments &amp; payouts</h2>
+        <p>{{ period.label }} <span class="dim">· {{ payments | length }} shown</span></p>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if payments|length > 10 %}
+        <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-payments-table" data-collapsed-label="Show all {{ payments|length }} payments" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ payments|length }} payments</button>
+      {% endif %}
+      <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+      <a class="btn" href="{{ url_for('import_csv') }}">Import CSV files</a>
+    </div>
+  </div>
+  <div class="panel table-wrap">
+    <p class="hint payment-ledger-note"><strong>Order payment</strong> rows are platform sales/payment activity (turnover) that may still be sitting in the platform account. Only <strong>Payout to bank</strong> rows are money actually received.</p>
+    {% if payments %}
+      <table class="ledger ledger--payments{% if payments|length > 10 %} is-collapsed{% endif %}" id="ledger-payments-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Platform</th>
+            <th scope="col">Type</th>
+            <th scope="col">Reference</th>
+            <th scope="col">Description</th>
+            <th scope="col" class="num">Amount</th>
+            <th scope="col" class="num">Fee</th>
+            <th scope="col" class="num">Net</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+            <tr class="{% if loop.index0 >= 10 %}is-extra{% endif %}">
+              <td class="mono nowrap" data-label="Date">{{ p.payment_date | pretty_date }}</td>
+              <td data-label="Platform"><span class="tag">{{ p.platform }}</span></td>
+              <td data-label="Type"><span class="payment-kind payment-kind--{{ p.kind }}">{{ p.kind_label }}</span></td>
+              <td class="mono" data-label="Reference">{{ p.reference or '—' }}</td>
+              <td class="cell-main" data-label="Description">{{ p.description or '—' }}</td>
+              <td class="num mono{% if p.amount_cents < 0 %} neg{% endif %}" data-label="Amount">{{ p.amount_cents | money }}</td>
+              <td class="num mono muted{% if p.fee_cents < 0 %} neg{% endif %}" data-label="Fee">{% if p.fee_cents %}{{ p.fee_cents | money }}{% else %}—{% endif %}</td>
+              <td class="num mono strong{% if p.net_cents < 0 %} neg{% endif %}" data-label="Net">{{ p.net_cents | money }}</td>
+              <td data-label="Status">{{ p.status or '—' }}</td>
+              <td class="actions">
+                {% if p.kind == 'payout' %}
+                  <a class="icon-btn" href="{{ purl('edit_payment', payment_id=p.id, next=request.full_path) }}" title="Edit payout" aria-label="Edit payout">{{ pencil_icon() }}</a>
+                {% endif %}
+                <form method="post" action="{{ url_for('delete_payment', payment_id=p.id) }}" data-confirm="{% if p.kind == 'payout' %}Delete this payout?{% else %}Delete this imported payment row?{% endif %}">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ request.full_path }}">
+                  <button class="icon-btn icon-btn--danger" type="submit" title="Delete payment row" aria-label="Delete payment row">{{ trash_icon() }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty empty--small">
+        <h3>No payment rows in this period</h3>
+        <p>Add a payout manually to track what reached your bank, or import a Shopify payments / payouts CSV or an Etsy payments / statement CSV.</p>
+        <div class="empty__actions">
+          <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+          <a class="btn" href="{{ url_for('import_csv') }}">Import CSV files</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

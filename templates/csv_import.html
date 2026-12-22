@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Import CSV · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ url_for('ledger') }}">← Ledger</a>
+    <p class="eyebrow">CSV import</p>
+    <h1 class="page-title">Import orders &amp; payments CSV</h1>
+    <p class="page-sub">Default import for NumDen: select one or several Shopify/Etsy orders, payments / payouts exports or a Shopify financial export, preview every row and check for duplicates before anything is saved.</p>
+  </div>
+</div>
+
+{% if error %}
+  <div class="alert alert--error" role="alert">{{ error }}</div>
+{% endif %}
+
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ url_for('import_csv') }}" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="eyebrow">Choose a CSV file</p>
+
+    <div class="field">
+      <label for="csv-source">Which export is it?</label>
+      <select id="csv-source" name="source">
+        {% for key, info in sources.items() %}
+          <option value="{{ key }}"{% if selected_source == key %} selected{% endif %}>{{ info.label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Auto-detect works out Shopify/Etsy orders, Shopify payments/payouts, Shopify financial exports, Etsy payments/statements and expenses from the column names. Pick one if you want to force it.</p>
+    </div>
+
+    <div class="field">
+      <label for="csv-file">CSV file(s)</label>
+      <input type="file" id="csv-file" name="csv" accept=".csv,text/csv,.txt" multiple required>
+      <p class="hint">Select one or more exports at once (Shopify orders, Shopify payouts, Etsy sold orders, Etsy direct-checkout payments, Etsy deposits…). Up to 20 files, 20 MB each. One preview covers the whole batch.</p>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">Preview import</button>
+      <a class="btn" href="{{ url_for('ledger') }}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel info-card">
+      <p class="eyebrow">Safe by design</p>
+      <ul class="plain-list">
+        <li><b>Preview first.</b> Nothing changes until you accept the preview.</li>
+        <li><b>Automatic backup.</b> A normal NumDen backup of the current ledger is saved before rows are imported.</li>
+        <li><b>Duplicates skipped.</b> Rows already in the ledger, or repeated twice in the same file, are marked and not imported.</li>
+        <li><b>All local.</b> The CSV is parsed on this computer and the staged file is deleted after import.</li>
+      </ul>
+    </div>
+    <div class="panel info-card">
+      <p class="eyebrow">Shopify payments</p>
+      <p>Supports <code>payouts_export</code> (Payout Date, Charges, Refunds, Fees, Total) and transaction exports (Transaction Date, Type, Order, Amount, Fee, Net).</p>
+      <p class="eyebrow">Etsy payments</p>
+      <p>Supports the monthly statement (Date, Type, Title, Info, Amount, Fees &amp; Taxes, Net), Payments Sales and Deposits CSVs.</p>
+      <p class="eyebrow">Shipping column note</p>
+      <p>Shopify/Etsy <code>Shipping</code> is what the customer paid for shipping (already in the order total), not the postage label cost. Add the actual label/postage cost on the order if it is not in the export.</p>
+      <p class="eyebrow">Shopify financial export</p>
+      <p>Upload <code>edd90k-financial-*.csv</code> (order_number, total_sales, gross_sales…) to match existing Shopify orders and correct their turnover to Shopify's per-order Total sales figure. It updates existing orders only and never creates new ones.</p>
+      <p class="eyebrow">Historical shipping costs CSV</p>
+      <p>Upload a sheet with <code>Date, Platform, Order total, Shipping cost</code> to update existing orders (day/month/year or ISO dates; optional order name). It matches orders by date, platform and total and never creates new orders.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

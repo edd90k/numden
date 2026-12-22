@@ -1,0 +1,410 @@
+{% extends "base.html" %}
+{% from "_macros.html" import file_chips, pencil_icon, trash_icon, copy_icon %}
+
+{% block title %}Dashboard · NumDen{% endblock %}
+
+{% block content %}
+<section class="period-hero" aria-label="Reporting period">
+  <div class="period-bar">
+    <div class="period-pills" role="group" aria-label="Quick date ranges">
+      <a class="pill{% if period.key == 'this_month' %} is-active{% endif %}" href="{{ url_for('dashboard', period='this_month') }}"{% if period.key == 'this_month' %} aria-current="true"{% endif %}>This month</a>
+      <a class="pill{% if period.key == 'last_month' %} is-active{% endif %}" href="{{ url_for('dashboard', period='last_month') }}"{% if period.key == 'last_month' %} aria-current="true"{% endif %}>Last month</a>
+      <a class="pill{% if period.key == 'last_30_days' %} is-active{% endif %}" href="{{ url_for('dashboard', period='last_30_days') }}"{% if period.key == 'last_30_days' %} aria-current="true"{% endif %}>Last 30 days</a>
+      <a class="pill{% if period.key == 'this_year' %} is-active{% endif %}" href="{{ url_for('dashboard', period='this_year') }}"{% if period.key == 'this_year' %} aria-current="true"{% endif %}>This year</a>
+      <a class="pill{% if period.key == 'tax_year' %} is-active{% endif %}" href="{{ url_for('dashboard', period='tax_year') }}"{% if period.key == 'tax_year' %} aria-current="true"{% endif %}>UK tax year</a>
+      <a class="pill{% if period.key == 'all' %} is-active{% endif %}" href="{{ url_for('dashboard', period='all') }}"{% if period.key == 'all' %} aria-current="true"{% endif %}>All time</a>
+    </div>
+    <form class="period-custom" method="get" action="{{ url_for('dashboard') }}">
+      <input type="hidden" name="period" value="custom">
+      <label class="sr-only" for="period-from">Custom range from</label>
+      <input type="date" id="period-from" name="from" value="{{ period.custom_from }}" required>
+      <span class="period-custom__sep" aria-hidden="true">→</span>
+      <label class="sr-only" for="period-to">Custom range to</label>
+      <input type="date" id="period-to" name="to" value="{{ period.custom_to }}" required>
+      <button class="btn{% if period.key == 'custom' %} btn--accent{% endif %}" type="submit">Apply</button>
+    </form>
+  </div>
+</section>
+
+<section class="section" id="overview" aria-labelledby="overview-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">01</span>
+      <div>
+        <h2 id="overview-title">Overview</h2>
+        <p>{{ period.label }}{% if period.start and period.end %} <span class="dim">· {{ period.start | pretty_date }} – {{ period.end | pretty_date }}</span>{% endif %}</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <article class="stat stat--turnover">
+      <div class="stat__label">Turnover <span class="stat__hint">what customers paid</span></div>
+      <div class="stat__value">{{ summary.turnover | money }}</div>
+      <div class="stat__meta">{{ summary.order_count }} order{% if summary.order_count != 1 %}s{% endif %}{% if summary.refunded_total %} <span class="dot">·</span> refunds {{ summary.refunded_total | money }}{% endif %}{% if summary.cancelled_count %} <span class="dot">·</span> {{ summary.cancelled_count }} cancelled{% endif %} <span class="dot">·</span> avg {{ summary.avg_order | money }}</div>
+      <div class="stat__rule"></div>
+      <p class="stat__note">Total price of every order in this period — what the customer paid, including shipping, taxes and duties.</p>
+    </article>
+
+    <article class="stat stat--expenses">
+      <div class="stat__label">Expenses <span class="stat__hint">everything spent</span></div>
+      <div class="stat__value">{{ summary.total_expenses | money }}</div>
+      <div class="stat__break">
+        <div><span>Order postage</span><b>{{ summary.order_shipping | money }}</b></div>
+        <div><span>Order fees</span><b>{{ summary.order_fees | money }}</b></div>
+        <div><span>Materials</span><b>{{ summary.materials | money }}</b></div>
+        <div><span>Equipment</span><b>{{ summary.equipment | money }}</b></div>
+        <div><span>Packaging</span><b>{{ summary.packaging | money }}</b></div>
+        <div><span>Platform + Shipping</span><b>{{ summary.platform_total | money }}</b></div>
+        <div><span>Marketing</span><b>{{ summary.marketing | money }}</b></div>
+        <div><span>Other</span><b>{{ summary.other | money }}</b></div>
+        {% if summary.platform_extra_fees %}<div title="Uncovered payment/payout fees not already counted on orders: {% for platform, amount in summary.platform_extra_fee_details.items() %}{{ platform }} {{ amount | money }}{% if not loop.last %} · {% endif %}{% endfor %}"><span>Other platform fees</span><b>{{ summary.platform_extra_fees | money }}</b></div>{% endif %}
+      </div>
+    </article>
+
+    <article class="stat stat--left{% if summary.left_over < 0 %} stat--negative{% endif %}">
+      <div class="stat__label">Left over <span class="stat__hint">turnover − expenses</span></div>
+      <div class="stat__value">{{ summary.left_over | money }}</div>
+      <div class="stat__meta">{% if summary.margin is not none %}{{ '%.1f'|format(summary.margin) }}% of turnover{% else %}No sales in this period yet{% endif %}</div>
+      <div class="stat__rule"></div>
+      <div class="stat__formula">
+        <div><span>Turnover</span><b>{{ summary.turnover | money }}</b></div>
+        <div><span>− Expenses</span><b>{{ summary.total_expenses | money }}</b></div>
+      </div>
+    </article>
+  </div>
+
+  <div class="calc-strip" aria-label="Order calculation">
+    <div class="calc-strip__cell">
+      <span>Orders</span>
+      <b>{{ summary.order_count }}</b>
+    </div>
+    <div class="calc-strip__cell">
+      <span>Avg. order</span>
+      <b>{{ summary.avg_order | money }}</b>
+    </div>
+    <div class="calc-strip__cell">
+      <span>Order fees &amp; postage</span>
+      <b>{{ summary.order_costs | money }}</b>
+    </div>
+    <div class="calc-strip__cell">
+      <span>Order left over</span>
+      <b>{{ summary.order_left | money }}</b>
+    </div>
+    <div class="calc-strip__cell calc-strip__cell--accent">
+      <span>After all expenses</span>
+      <b{% if summary.left_over < 0 %} class="neg"{% endif %}>{{ summary.left_over | money }}</b>
+    </div>
+  </div>
+
+  <div class="panel payments-overview" id="payments-overview">
+    <div class="payments-overview__head">
+      <div>
+        <p class="eyebrow">Payments &amp; payouts</p>
+        <p class="hint">Order payments are sales activity held in the platform account (turnover, not money received). Only <strong>Payout to bank</strong> / deposits are money received. Payouts are not added on top of order turnover. Fees in payment or payout rows not already counted on orders — such as Shopify payout fees or Etsy selling fees — appear once under <strong>Other platform fees</strong> in Expenses.</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn--accent btn--sm" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+        <a class="btn btn--sm" href="{{ url_for('import_csv') }}">Import CSV files</a>
+        <a class="btn btn--sm" href="{{ purl('ledger', type='payments') }}">Payment ledger</a>
+      </div>
+    </div>
+    <div class="payments-grid">
+      <div><span>Order payment turnover</span><b>{{ summary.payment_turnover | money }}</b></div>
+      <div><span>Order payment fees</span><b>{% if summary.payment_export_fees %}-{{ summary.payment_export_fees | money }}{% else %}{{ 0 | money }}{% endif %}</b></div>
+      <div><span>Held in platform account</span><b>{{ summary.payment_platform_balance | money }}</b></div>
+      <div><span>Payout to bank (received)</span><b>{{ summary.payout_total | money }}</b></div>
+      <div><span>Pending payouts</span><b>{{ summary.payout_pending | money }}</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="orders" aria-labelledby="orders-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">02</span>
+      <div>
+        <h2 id="orders-title">Orders</h2>
+        <p>{{ period.label }} <span class="dim">· {{ orders|length }} shown</span></p>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if orders|length > 10 %}
+        <button class="btn btn--sm" type="button" data-collapse-toggle="dash-orders-table" data-collapsed-label="Show all {{ orders|length }} orders" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ orders|length }} orders</button>
+      {% endif %}
+      <a class="btn btn--sm" href="{{ purl('ledger', type='orders') }}">Search ledger</a>
+      <a class="btn btn--accent" href="{{ purl('new_order') }}">+ New order</a>
+    </div>
+  </div>
+
+  <div class="panel table-wrap">
+    {% if orders %}
+      <table class="ledger ledger--orders{% if orders|length > 10 %} is-collapsed{% endif %}" id="dash-orders-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Order / customer</th>
+            <th scope="col">Platform</th>
+            <th scope="col" class="num">Net total</th>
+            <th scope="col" class="num">Shipping cost</th>
+            <th scope="col" class="num">Fees</th>
+            <th scope="col" class="num">Left over</th>
+            <th scope="col">Files</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+            <tr class="{% if loop.index0 >= 10 %}is-extra{% endif %}">
+              <td class="mono nowrap" data-label="Date">{{ o.order_date | pretty_date }}</td>
+              <td class="cell-main" data-label="Order">
+                <a class="row-link" href="{{ purl('edit_order', order_id=o.id, next=request.full_path) }}">{{ o.name }}</a>
+                {% if o.status != 'paid' %}<span class="status-badge status-badge--{{ o.status }}">{{ order_statuses.get(o.status, 'Paid') }}</span>{% endif %}
+                {% if o.notes %}<span class="cell-sub" title="{{ o.notes }}">{{ o.notes }}</span>{% endif %}
+              </td>
+              <td data-label="Platform"><span class="tag">{{ o.platform }}</span></td>
+              <td class="num mono" data-label="Net total">
+                {{ o.net_cents | money }}
+                {% if o.status != 'paid' %}
+                  <span class="cell-sub">{% if o.status == 'cancelled' %}Cancelled{% else %}Gross {{ o.total_cents | money }} · refund {{ o.refund_cents | money }}{% endif %}</span>
+                {% endif %}
+              </td>
+              <td class="num mono muted" data-label="Shipping cost">{{ o.shipping_cents | money }}</td>
+              <td class="num mono muted" data-label="Fees">{{ o.fees_cents | money }}</td>
+              <td class="num mono strong{% if o.left_cents < 0 %} neg{% endif %}" data-label="Left over">{{ o.left_cents | money }}</td>
+              <td data-label="Files">{{ file_chips(order_files.get(o.id, [])) }}</td>
+              <td class="actions">
+                <a class="icon-btn" href="{{ purl('edit_order', order_id=o.id, next=request.full_path) }}" title="Edit order" aria-label="Edit order {{ o.name }}">{{ pencil_icon() }}</a>
+                <a class="icon-btn" href="{{ url_for('copy_order', order_id=o.id) }}" title="Duplicate order" aria-label="Duplicate order {{ o.name }}">{{ copy_icon() }}</a>
+                <form method="post" action="{{ purl('delete_order', order_id=o.id) }}" data-confirm="Delete this order and its attachments?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <button class="icon-btn icon-btn--danger" type="submit" title="Delete order" aria-label="Delete order {{ o.name }}">{{ trash_icon() }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty">
+        <div class="empty__mark" aria-hidden="true">01</div>
+        <h3>No orders in this period</h3>
+        <p>Log a sale to start tracking turnover and what each order leaves behind.</p>
+        <div class="empty__actions">
+          <a class="btn btn--accent" href="{{ purl('new_order') }}">+ Log first order</a>
+          {% if period.key != 'all' %}<a class="btn" href="{{ url_for('dashboard', period='all') }}#orders">View all time</a>{% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section" id="expenses" aria-labelledby="expenses-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">03</span>
+      <div>
+        <h2 id="expenses-title">Expenses</h2>
+        <p>Materials, platform charges &amp; other costs <span class="dim">· {{ expenses|length }} shown</span></p>
+      </div>
+    </div>
+    <div class="head-actions">
+      {% if expenses|length > 10 %}
+        <button class="btn btn--sm" type="button" data-collapse-toggle="dash-expenses-table" data-collapsed-label="Show all {{ expenses|length }} expenses" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ expenses|length }} expenses</button>
+      {% endif %}
+      <a class="btn btn--sm" href="{{ purl('ledger', type='expenses', receipt='missing') }}">Receipts to follow</a>
+      <a class="btn btn--sm" href="{{ purl('ledger', type='expenses') }}">Search ledger</a>
+      <a class="btn btn--accent" href="{{ purl('new_expense') }}">+ Add expense</a>
+    </div>
+  </div>
+
+  <div class="panel table-wrap">
+    {% if expenses %}
+      <table class="ledger ledger--expenses{% if expenses|length > 10 %} is-collapsed{% endif %}" id="dash-expenses-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Name</th>
+            <th scope="col">Category</th>
+            <th scope="col">Where from</th>
+            <th scope="col" class="num">Cost</th>
+            <th scope="col">Invoice</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in expenses %}
+            <tr class="{% if loop.index0 >= 10 %}is-extra{% endif %}">
+              <td class="mono nowrap" data-label="Date">{{ e.expense_date | pretty_date }}</td>
+              <td class="cell-main" data-label="Name">
+                <a class="row-link" href="{{ purl('edit_expense', expense_id=e.id, next=request.full_path) }}">{{ e.name }}</a>
+                {% if e.notes %}<span class="cell-sub" title="{{ e.notes }}">{{ e.notes }}</span>{% endif %}
+              </td>
+              <td data-label="Category"><span class="tag tag--{{ e.category }}">{{ category_pill(e.category) }}</span></td>
+              <td data-label="Where from">{{ e.vendor or '—' }}</td>
+              <td class="num mono strong" data-label="Cost">{{ e.amount_cents | money }}</td>
+              <td data-label="Invoice">
+                {% if e.receipt_missing %}<span class="status-badge status-badge--warn">Receipt missing</span>{% endif %}
+                {{ file_chips(expense_files.get(e.id, [])) }}
+              </td>
+              <td class="actions">
+                <a class="icon-btn" href="{{ purl('edit_expense', expense_id=e.id, next=request.full_path) }}" title="Edit expense" aria-label="Edit expense {{ e.name }}">{{ pencil_icon() }}</a>
+                <a class="icon-btn" href="{{ url_for('copy_expense', expense_id=e.id) }}" title="Duplicate expense" aria-label="Duplicate expense {{ e.name }}">{{ copy_icon() }}</a>
+                <form method="post" action="{{ purl('delete_expense', expense_id=e.id) }}" data-confirm="Delete this expense and its attachments?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <button class="icon-btn icon-btn--danger" type="submit" title="Delete expense" aria-label="Delete expense {{ e.name }}">{{ trash_icon() }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty">
+        <div class="empty__mark" aria-hidden="true">02</div>
+        <h3>No expenses in this period</h3>
+        <p>Add materials, your Shopify subscription or platform shipping charges. Attach the invoice to each one.</p>
+        <div class="empty__actions">
+          <a class="btn btn--accent" href="{{ purl('new_expense') }}">+ Add first expense</a>
+          {% if period.key != 'all' %}<a class="btn" href="{{ url_for('dashboard', period='all') }}#expenses">View all time</a>{% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section" id="tax" aria-labelledby="tax-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">04</span>
+      <div>
+        <h2 id="tax-title">Tax estimate</h2>
+        <p>UK sole trader <span class="dim">· {{ tax.year_label }} ({{ tax.start | pretty_date }} – {{ tax.end | pretty_date }})</span></p>
+      </div>
+    </div>
+    <div class="tax-controls">
+      <a class="btn btn--accent btn--sm" href="{{ url_for('tax_export', year=tax.year_start) }}">
+        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+        Export to tax man
+      </a>
+      <form class="tax-control" method="get" action="{{ url_for('dashboard') }}">
+        {% for key, value in period_query.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <label for="tax-year">Tax year</label>
+        <select id="tax-year" name="tax_year" data-auto-submit>
+          {% for year in tax.year_options %}
+            <option value="{{ year }}"{% if year == tax.year_start %} selected{% endif %}>{{ year }}/{{ '%02d'|format((year + 1) % 100) }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn--sm" type="submit">Show</button>
+      </form>
+      <form class="tax-control" method="post" action="{{ url_for('update_tax_settings') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <label for="tax-base-rate">Base rate</label>
+        <select id="tax-base-rate" name="tax_base_rate" data-auto-submit>
+          {% for value, label in tax_rate_options %}
+            <option value="{{ value }}"{% if settings.tax_base_rate == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn--sm" type="submit">Apply</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="tax-grid">
+    <article class="panel tax-card tax-card--total{% if tax.is_loss %} tax-card--loss{% endif %}">
+      <div class="tax-card__label">Estimated tax to set aside</div>
+      <div class="tax-card__value">{{ tax.total_tax | money }}</div>
+      <p class="tax-card__meta">Income tax {{ tax.income_tax | money }} <span class="dot">·</span> Class 4 NIC {{ tax.class4_nic | money }}</p>
+      {% if tax.is_loss %}
+        <p class="tax-loss">Trading loss of {{ tax.loss_created | money }}. No income tax or Class 4 NIC is due on a loss.</p>
+      {% elif tax.loss_used %}
+        <p class="tax-card__meta">{{ tax.loss_used | money }} of earlier losses used this year.</p>
+      {% endif %}
+    </article>
+
+    <article class="panel tax-card">
+      <div class="tax-card__label">Profit / loss <span class="stat__hint">turnover − allowable expenses</span></div>
+      <div class="tax-card__value tax-card__value--sm{% if tax.profit_before_loss < 0 %} neg{% endif %}">{{ tax.profit_before_loss | money }}</div>
+      <div class="tax-break">
+        <div><span>Turnover</span><b>{{ tax.turnover | money }}</b></div>
+        <div><span>Allowable expenses</span><b>{{ tax.allowable_expenses | money }}</b></div>
+        {% if tax.loss_brought_forward %}<div><span>Losses brought forward</span><b>{{ tax.loss_brought_forward | money }}</b></div>{% endif %}
+        {% if tax.loss_used %}<div><span>Losses used this year</span><b>-{{ tax.loss_used | money }}</b></div>{% endif %}
+        <div class="tax-break__total"><span>Taxable profit</span><b>{{ tax.taxable_profit | money }}</b></div>
+        {% if tax.loss_carried_forward %}<div><span>Loss carried forward</span><b>{{ tax.loss_carried_forward | money }}</b></div>{% endif %}
+      </div>
+    </article>
+
+    <article class="panel tax-card">
+      <div class="tax-card__label">Estimate breakdown</div>
+      <div class="tax-break">
+        <div><span>Income tax</span><b>{{ tax.income_tax | money }}</b></div>
+        <div><span>Class 4 NIC</span><b>{{ tax.class4_nic | money }}</b></div>
+        <div class="tax-break__total"><span>Total estimated tax</span><b>{{ tax.total_tax | money }}</b></div>
+        {% if tax.profit_before_loss > 0 %}<div><span>Profit after estimated tax</span><b>{{ tax.profit_after_tax | money }}</b></div>{% endif %}
+        <div><span>Base rate used</span><b class="tax-rate-used">{{ tax.rate_label }}</b></div>
+      </div>
+    </article>
+  </div>
+
+  <p class="hint tax-note">Estimate only, assuming all logged expenses are allowable and trading losses are carried forward against later profits. {{ tax.rate_label }}. Class 4 NIC is estimated at 6% between £12,570 and £50,270 and 2% above. Uses England/Wales/NI rates from 2024/25 onwards; Scotland has different income tax bands. Not tax advice.</p>
+</section>
+
+<section class="section" id="notes" aria-labelledby="notes-title">
+  <div class="section-head">
+    <div class="section-head__left">
+      <span class="num">05</span>
+      <div>
+        <h2 id="notes-title">Notes</h2>
+        <p>Reminders, supplier lead times, anything that isn't a number.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes-grid">
+    <form class="panel note-add" method="post" action="{{ purl('create_note') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label class="eyebrow" for="note-body">Add a note</label>
+      <textarea id="note-body" name="body" rows="4" maxlength="4000" placeholder="Restock reminder, supplier lead time, set-aside for tax…" required></textarea>
+      <button class="btn btn--accent" type="submit">Save note</button>
+    </form>
+
+    <div class="notes-list">
+      {% for n in notes %}
+        <article class="panel note">
+          <div class="note__meta">
+            <span>{{ n.updated_at | datetime_local }}</span>
+            {% if n.updated_at != n.created_at %}<span class="note__edited">edited</span>{% endif %}
+          </div>
+          <p class="note__body">{{ n.body }}</p>
+          <div class="note__actions">
+            <details class="note-edit">
+              <summary class="link-btn">Edit</summary>
+              <form method="post" action="{{ purl('update_note', note_id=n.id) }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <label class="sr-only" for="note-edit-{{ n.id }}">Edit note</label>
+                <textarea id="note-edit-{{ n.id }}" name="body" rows="3" maxlength="4000" required>{{ n.body }}</textarea>
+                <div class="note-edit__actions">
+                  <button class="btn btn--sm btn--accent" type="submit">Save</button>
+                </div>
+              </form>
+            </details>
+            <form method="post" action="{{ purl('delete_note', note_id=n.id) }}" data-confirm="Delete this note?">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button class="link-btn link-btn--danger" type="submit">Delete</button>
+            </form>
+          </div>
+        </article>
+      {% else %}
+        <div class="panel empty empty--small">
+          <h3>No notes yet</h3>
+          <p>Use this space for the things that don't fit in a ledger row.</p>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% include "_backup_prompt.html" %}
+{% endblock %}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NumDen
+Comment=Sole traders book
+Exec=numden
+Icon=com.edd90k.NumDen
+Terminal=false
+Categories=Office;Finance;
+StartupNotify=true
+StartupWMClass=NumDen

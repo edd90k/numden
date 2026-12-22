@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Export to tax man · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ purl('dashboard') }}">← Dashboard</a>
+    <p class="eyebrow">Tax export</p>
+    <h1 class="page-title">Export to tax man</h1>
+    <p class="page-sub">Build a quick-to-read tax pack for a UK tax year, all time, or a custom range. Nothing in the ledger changes.</p>
+  </div>
+</div>
+
+<div class="form-layout export-layout">
+  <form class="panel form" method="post" action="{{ url_for('tax_export') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="eyebrow">Build the pack</p>
+
+    <div class="field">
+      <label for="export-term">Which term?</label>
+      <select id="export-term" name="term" required>
+        {% for option in options %}
+          <option value="{{ option.value }}"{% if period.term == option.value %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">UK tax years run <strong>6 April to 5 April</strong>. Pick “All time” for every record in the ledger, or use a custom range below.</p>
+    </div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="export-from">Custom from</label>
+        <input type="date" id="export-from" name="from" value="{{ custom_from }}">
+      </div>
+      <div class="field">
+        <label for="export-to">Custom to</label>
+        <input type="date" id="export-to" name="to" value="{{ custom_to }}">
+      </div>
+    </div>
+    <p class="hint">The custom dates are only used when “Custom date range” is selected above.</p>
+
+    <div class="export-includes">
+      <p class="eyebrow">What's in the pack</p>
+      <ul class="export-list">
+        <li><b>Tax pack PDF</b><span>Summary, tax estimate, every order and expense, and an attachments index — easy to read or print.</span></li>
+        <li><b>Excel workbook</b><span>Summary, Orders, Expenses and Invoices sheets so your accountant can filter and check.</span></li>
+        <li><b>Invoices folder</b><span>Copies of every PDF, image or receipt attached to orders and expenses in the period.</span></li>
+        <li><b>One ZIP file</b><span>The whole pack bundled together, ready to email or hand over.</span></li>
+      </ul>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">Generate tax pack</button>
+      <a class="btn" href="{{ purl('dashboard') }}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel export-preview">
+      <p class="eyebrow">Preview</p>
+      <h2 class="export-preview__title">{{ period.description }}</h2>
+      <p class="export-preview__range">
+        {% if data.date_from and data.date_to %}
+          {{ data.date_from | pretty_date }} – {{ data.date_to | pretty_date }}
+        {% else %}
+          No dated records yet
+        {% endif %}
+      </p>
+
+      <div class="export-preview__rows">
+        <div><span>Orders</span><b>{{ data.orders | length }}</b></div>
+        <div><span>Turnover</span><b>{{ data.summary.turnover | money }}</b></div>
+        <div><span>Total expenses</span><b>{{ data.summary.total_expenses | money }}</b></div>
+        <div><span>Profit / loss</span><b{% if data.summary.left_over < 0 %} class="neg"{% endif %}>{{ data.summary.left_over | money }}</b></div>
+        <div><span>Estimated tax{% if not period.tax_year %} <em>(indicative)</em>{% endif %}</span><b>{{ data.tax.total_tax | money }}</b></div>
+        {% if data.summary.payment_count %}
+          <div><span>Payment rows · payout to bank</span><b>{{ data.summary.payment_count }} · {{ data.summary.payout_total | money }}</b></div>
+        {% endif %}
+        <div><span>Invoices / receipts found</span><b>{{ data.invoices | length }}</b></div>
+      </div>
+
+      {% if data.summary.order_count == 0 and data.expenses | length == 0 %}
+        <p class="export-warning">There are no orders or expenses in this term. Try another tax year or date range.</p>
+      {% endif %}
+      <p class="hint">The pack is saved in the <code>exports/</code> folder inside NumDen's data folder. In the desktop app the folder opens automatically after generating.</p>
+    </div>
+
+    {% if generated %}
+      <div class="panel export-result">
+        <p class="eyebrow">Tax pack ready</p>
+        <h3>{{ generated.slug }}</h3>
+        <ul class="export-files">
+          {% if generated.pdf %}<li><span>PDF summary</span><b>{{ generated.pdf.name }}</b></li>{% endif %}
+          {% if generated.xlsx %}<li><span>Excel workbook</span><b>{{ generated.xlsx.name }}</b></li>{% endif %}
+          {% if generated.invoices %}<li><span>Invoices</span><b>{{ generated.invoice_count }} file{% if generated.invoice_count != 1 %}s{% endif %} in invoices/</b></li>{% endif %}
+          {% if generated.zip %}<li><span>Zip for sending</span><b>{{ generated.zip.name }}</b></li>{% endif %}
+        </ul>
+        <form method="post" action="{{ url_for('open_exports_folder') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn--accent" type="submit">Open exports folder</button>
+        </form>
+      </div>
+    {% endif %}
+
+    {% if exports %}
+      <div class="panel export-history">
+        <p class="eyebrow">Recent exports</p>
+        <ul>
+          {% for item in exports %}
+            <li><span>{{ item.name }}</span><small>{{ item.stat().st_mtime | datetime_local }}</small></li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

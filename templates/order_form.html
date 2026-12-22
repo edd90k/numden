@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}{% if order %}Edit order{% else %}New order{% endif %} · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ back_url }}">← Back</a>
+    <p class="eyebrow">{% if order %}Edit order{% else %}New order{% endif %}</p>
+    <h1 class="page-title">{% if order %}Edit order{% else %}Log an order{% endif %}</h1>
+    <p class="page-sub">{% if order %}Update the sale, add files, or change what it cost you.{% else %}Pre-filled with the next Shopify order number, {{ settings.currency }}30.00 total, zero postage and zero fees — edit anything that's different.{% endif %}</p>
+  </div>
+</div>
+
+{% if errors %}
+  <div class="alert alert--error" role="alert">
+    <strong>Check these before saving:</strong>
+    <ul>
+      {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="form-layout">
+  <form class="panel form" method="post" enctype="multipart/form-data" action="{{ action_url }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="order_date">Date</label>
+        <input type="date" id="order_date" name="order_date" value="{{ form.order_date }}" required>
+      </div>
+      <div class="field">
+        <label for="platform">Platform</label>
+        <input type="text" id="platform" name="platform" list="platform-list" value="{{ form.platform }}" placeholder="Shopify" maxlength="60" required>
+        <datalist id="platform-list">
+          {% for platform in platforms %}<option value="{{ platform }}">{% endfor %}
+        </datalist>
+      </div>
+
+      <div class="field field--full">
+        <label for="name">Order / customer</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" placeholder="e.g. #1042 · J. Smith" maxlength="120" required autofocus>
+      </div>
+
+      <div class="field">
+        <label for="total">Total price <span class="label-hint">what the customer paid</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="total" name="total" inputmode="decimal" value="{{ form.total }}" placeholder="0.00" autocomplete="off" data-calc="total" required>
+        </div>
+        <p class="hint">Defaults to {{ settings.currency }}30.00 on a new order. The full amount the customer paid, including any shipping they were charged.</p>
+      </div>
+
+      <div class="field">
+        <label for="shipping">Shipping cost <span class="label-hint">postage you paid</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="shipping" name="shipping" inputmode="decimal" value="{{ form.shipping }}" placeholder="0.00" autocomplete="off" data-calc="shipping">
+        </div>
+        <p class="hint">Defaults to 0.00. What the label or postage cost you — change it if you paid postage.</p>
+      </div>
+
+      <div class="field">
+        <label for="fees">Platform fees <span class="label-hint">Shopify conversion, payment fees…</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="fees" name="fees" inputmode="decimal" value="{{ form.fees }}" placeholder="0.00" autocomplete="off" list="fee-suggestions" data-calc="fees">
+        </div>
+        <datalist id="fee-suggestions">
+          {% for fee in fee_suggestions %}<option value="{{ fee }}">{% endfor %}
+        </datalist>
+        <p class="hint">Defaults to 0.00. Pick one of your historical fees from the list or enter your own.</p>
+      </div>
+
+      {% if order %}
+        <div class="field">
+          <label for="order-status">Order status</label>
+          <select id="order-status" name="status" data-order-status>
+            {% for value, label in order_statuses.items() %}
+              <option value="{{ value }}"{% if form.status == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <p class="hint">Refunded and cancelled orders stay in the ledger and are excluded from taxable turnover.</p>
+        </div>
+        <div class="field" data-refund-field>
+          <label for="order-refund">Refunded amount <span class="label-hint">money returned to customer</span></label>
+          <div class="money-input">
+            <span>{{ settings.currency }}</span>
+            <input type="text" id="order-refund" name="refund" inputmode="decimal" value="{{ form.refund|default('0.00') }}" placeholder="0.00" autocomplete="off" data-calc="refund" data-refund-input>
+          </div>
+          <p class="hint">For a part refund enter the amount returned. Fully refunded orders automatically refund the full total.</p>
+        </div>
+      {% endif %}
+
+      <div class="field field--full">
+        <label for="notes">Notes <span class="label-hint">optional</span></label>
+        <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="Anything worth remembering about this order…">{{ form.notes }}</textarea>
+      </div>
+
+      <div class="field field--full">
+        <label for="attachments">Attachments <span class="label-hint">order PDF, invoice, screenshot…</span></label>
+        <input type="file" id="attachments" name="attachments" multiple accept="{{ upload_accept }}">
+        <p class="hint">Up to {{ max_files }} files at once <span class="dot">·</span> PDF, PNG, JPG, WEBP, GIF, CSV or TXT <span class="dot">·</span> {{ max_upload_mb }} MB max each.</p>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">{% if order %}Save changes{% else %}Save order{% endif %}</button>
+      <a class="btn" href="{{ back_url }}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel calc-card" data-order-calc data-currency="{{ settings.currency }}">
+      <p class="eyebrow">Order calculator</p>
+      <div class="calc-row">
+        <span>Customer paid</span>
+        <b data-calc-out="total">{{ settings.currency }}0.00</b>
+      </div>
+      <div class="calc-row">
+        <span>− Shipping cost</span>
+        <b data-calc-out="shipping">−{{ settings.currency }}0.00</b>
+      </div>
+      <div class="calc-row">
+        <span>− Platform fees</span>
+        <b data-calc-out="fees">−{{ settings.currency }}0.00</b>
+      </div>
+      {% if order %}
+        <div class="calc-row" data-refund-row>
+          <span>− Refund</span>
+          <b data-calc-out="refund">−{{ settings.currency }}0.00</b>
+        </div>
+      {% endif %}
+      <div class="calc-total">
+        <span>Left over</span>
+        <b data-calc-out="left">{{ settings.currency }}0.00</b>
+      </div>
+      <p class="hint">What this order leaves before material costs and monthly platform charges. Those are logged under Expenses.</p>
+    </div>
+
+    <div class="panel info-card">
+      <p class="eyebrow">How this order adds up</p>
+      <p>Left over = total price − refunds − shipping cost − platform fees.</p>
+      <p>Material costs and platform charges come off the overall left over on the dashboard.</p>
+    </div>
+
+    {% if order %}
+      <div class="panel">
+        <p class="eyebrow">Repeat entry</p>
+        <p class="hint">Start a new order with the same platform, amounts and notes. The date becomes today and the name gets “(copy)”.</p>
+        <a class="btn" href="{{ url_for('copy_order', order_id=order.id) }}">Copy to new order</a>
+      </div>
+
+      <div class="panel">
+        <p class="eyebrow">Attached files</p>
+        {% if files %}
+          <ul class="attach-list">
+            {% for f in files %}
+              <li class="attach-item">
+                <a class="attach-item__name" href="{{ url_for('attachment_view', attachment_id=f.id) }}" target="_blank" rel="noopener" title="Open {{ f.filename }}">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5L10.5 17a2 2 0 0 1-3-3L15 6.5"/></svg>
+                  <span>{{ f.filename }}</span>
+                </a>
+                <span class="attach-item__meta">{{ f.size | filesize }}</span>
+                <form method="post" action="{{ purl('delete_attachment', attachment_id=f.id) }}" data-confirm="Remove this attachment?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                  <button class="link-btn link-btn--danger" type="submit">Remove</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="dim">No files attached yet. Add one above and save.</p>
+        {% endif %}
+      </div>
+
+      <div class="panel panel--danger">
+        <p class="eyebrow">Danger zone</p>
+        <p class="hint">Deleting this order also deletes its attached files. This cannot be undone.</p>
+        <form method="post" action="{{ delete_url }}" data-confirm="Delete this order and its attachments? This cannot be undone.">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn btn--danger" type="submit">Delete order</button>
+        </form>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

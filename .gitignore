@@ -1,0 +1,29 @@
+# Local app data, secrets and attachments
+data/
+numden-data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Flatpak build output (release assets are published by GitHub Actions)
+.flatpak-build/
+dist/
+build/
+releases/
+
+# Local demo data
+.demo/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

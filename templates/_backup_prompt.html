@@ -1,0 +1,35 @@
+{% if request.endpoint == 'dashboard' and backup_reminder.due %}
+  <div class="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-prompt-title">
+    <div class="backup-modal__backdrop" aria-hidden="true"></div>
+    <div class="backup-modal__card panel">
+      <p class="eyebrow">Monthly backup reminder</p>
+      <h2 id="backup-prompt-title">{% if backup_reminder.latest %}Time to back up your ledger.{% else %}You haven't backed up yet.{% endif %}</h2>
+      <p class="backup-modal__text">
+        {% if backup_reminder.latest %}
+          Your latest backup was {{ backup_reminder.latest.mtime | datetime_local }}{% if backup_reminder.age_days is not none %} ({{ backup_reminder.age_days }} day{% if backup_reminder.age_days != 1 %}s{% endif %} ago){% endif %}.
+        {% else %}
+          There is no backup of your ledger yet.
+        {% endif %}
+        Backups stay on this computer — copy the backups folder to another drive now and then for safety.
+      </p>
+      <div class="backup-modal__actions">
+        <form method="post" action="{{ purl('backup_now') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="open_folder" value="1">
+          <button class="btn btn--accent" type="submit">Take backup</button>
+        </form>
+        <form method="post" action="{{ purl('open_backups_folder') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn" type="submit">Open backup folder</button>
+        </form>
+        <form method="post" action="{{ purl('snooze_backup') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn" type="submit">Remind me later</button>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}

@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}CSV preview · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ url_for('import_csv') }}">← Choose other files</a>
+    <p class="eyebrow">CSV preview</p>
+    <h1 class="page-title">Check before importing</h1>
+    <p class="page-sub">{{ preview_files | length }} file{% if preview_files | length != 1 %}s{% endif %} <span class="dot">·</span> nothing has been saved yet.</p>
+  </div>
+</div>
+
+<div class="import-counts">
+  <div><span>Rows in file{% if preview_files | length != 1 %}s{% endif %}</span><b>{{ total_counts.total }}</b></div>
+  <div><span>Rows to apply</span><b class="pos">{{ total_counts.ok }}</b></div>
+  <div><span>Duplicates skipped</span><b>{{ total_counts.duplicate }}</b></div>
+  <div><span>Rows with errors</span><b{% if total_counts.error %} class="neg"{% endif %}>{{ total_counts.error }}</b></div>
+</div>
+
+<div class="panel import-confirm">
+  <div>
+    <p class="eyebrow">Batch import</p>
+    <p class="hint">Only rows marked <span class="status-badge status-badge--ok">Ready</span> or <span class="status-badge status-badge--ok">Update</span> will be applied. Duplicate rows and error rows stay out. If any order or shipping totals are updated, the current ledger is backed up first.</p>
+  </div>
+  {% if total_counts.ok and staged %}
+    <form method="post" action="{{ url_for('confirm_csv_import') }}" data-confirm="Apply {{ total_counts.ok }} change{% if total_counts.ok != 1 %}s{% endif %}? The current ledger is backed up first.">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="staged" value="{{ staged }}">
+      <input type="hidden" name="source" value="{{ source }}">
+      <button class="btn btn--accent" type="submit">Apply {{ total_counts.ok }} change{% if total_counts.ok != 1 %}s{% endif %}</button>
+    </form>
+  {% else %}
+    <a class="btn" href="{{ url_for('import_csv') }}">Choose another file</a>
+  {% endif %}
+</div>
+
+{% for item in preview_files %}
+  {% if item.error %}
+    <div class="alert alert--error" role="alert"><strong>{{ item.filename }}</strong> — {{ item.error }}</div>
+  {% else %}
+    {% set parsed = item.parsed %}
+    <section class="section csv-preview-file">
+      <div class="section-head">
+        <div class="section-head__left">
+          <div>
+            <p class="eyebrow">{% if parsed.kind == 'orders' %}Orders{% elif parsed.kind == 'expenses' %}Expenses{% elif parsed.kind == 'shipping' %}Shipping costs{% elif parsed.kind == 'financial' %}Shopify financials{% else %}Payments &amp; payouts{% endif %} import · {{ item.filename }}</p>
+            <h2>{{ parsed.source_label }}</h2>
+            <p>{{ parsed.counts.total }} rows <span class="dim">·</span> {{ parsed.counts.ok }} ready <span class="dim">·</span> {{ parsed.counts.duplicate }} duplicate{% if parsed.counts.duplicate != 1 %}s{% endif %} <span class="dim">·</span> {{ parsed.counts.error }} error{% if parsed.counts.error != 1 %}s{% endif %}</p>
+          </div>
+        </div>
+      </div>
+      <div class="panel table-wrap">
+        {% if parsed.kind == 'orders' %}
+          <table class="ledger ledger--orders">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Check</th>
+                <th scope="col">Date</th>
+                <th scope="col">Order / customer</th>
+                <th scope="col">Platform</th>
+                <th scope="col" class="num">Total</th>
+                <th scope="col" class="num">Refund</th>
+                <th scope="col" class="num">Shipping</th>
+                <th scope="col" class="num">Fees</th>
+                <th scope="col">Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr class="{% if row.status == 'error' %}row--error{% elif row.status == 'duplicate' %}row--duplicate{% endif %}">
+                  <td class="mono nowrap" data-label="Row">{{ row.line }}</td>
+                  <td data-label="Check">
+                    {% if row.status == 'ok' %}<span class="status-badge status-badge--ok">{% if row.update_order_id %}Update{% else %}Ready{% endif %}</span>
+                    {% elif row.status == 'duplicate' %}<span class="status-badge status-badge--warn">Duplicate</span>
+                    {% else %}<span class="status-badge status-badge--error">Error</span>{% endif %}
+                    {% if row.message %}<span class="cell-sub">{{ row.message }}</span>{% endif %}
+                  </td>
+                  <td class="mono nowrap" data-label="Date">{{ row.data.order_date or '—' }}</td>
+                  <td class="cell-main" data-label="Order / customer">{{ row.data.name or '—' }}</td>
+                  <td data-label="Platform">{{ row.data.platform or '—' }}</td>
+                  <td class="num mono" data-label="Total">{% if row.data.total_cents is defined %}{{ row.data.total_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono muted" data-label="Refund">{% if row.data.refund_cents %}{{ row.data.refund_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono muted" data-label="Shipping">{% if row.data.shipping_cents is defined %}{{ row.data.shipping_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono muted" data-label="Fees">{% if row.data.fees_cents is defined %}{{ row.data.fees_cents | money }}{% else %}—{% endif %}</td>
+                  <td data-label="Notes">{{ row.data.notes or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% elif parsed.kind == 'expenses' %}
+          <table class="ledger ledger--expenses">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Check</th>
+                <th scope="col">Date</th>
+                <th scope="col">Name</th>
+                <th scope="col">Category</th>
+                <th scope="col">Where from</th>
+                <th scope="col" class="num">Cost</th>
+                <th scope="col">Receipt</th>
+                <th scope="col">Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr class="{% if row.status == 'error' %}row--error{% elif row.status == 'duplicate' %}row--duplicate{% endif %}">
+                  <td class="mono nowrap" data-label="Row">{{ row.line }}</td>
+                  <td data-label="Check">
+                    {% if row.status == 'ok' %}<span class="status-badge status-badge--ok">Ready</span>
+                    {% elif row.status == 'duplicate' %}<span class="status-badge status-badge--warn">Duplicate</span>
+                    {% else %}<span class="status-badge status-badge--error">Error</span>{% endif %}
+                    {% if row.message %}<span class="cell-sub">{{ row.message }}</span>{% endif %}
+                  </td>
+                  <td class="mono nowrap" data-label="Date">{{ row.data.expense_date or '—' }}</td>
+                  <td class="cell-main" data-label="Name">{{ row.data.name or '—' }}</td>
+                  <td data-label="Category">{{ categories.get(row.data.category, {}).get('label', row.data.category or '—') }}</td>
+                  <td data-label="Where from">{{ row.data.vendor or '—' }}</td>
+                  <td class="num mono" data-label="Cost">{% if row.data.amount_cents is defined %}{{ row.data.amount_cents | money }}{% else %}—{% endif %}</td>
+                  <td data-label="Receipt">{% if row.data.receipt_missing %}<span class="status-badge status-badge--warn">Missing</span>{% else %}—{% endif %}</td>
+                  <td data-label="Notes">{{ row.data.notes or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% elif parsed.kind == 'financial' %}
+          <table class="ledger ledger--orders">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Check</th>
+                <th scope="col">Shopify order</th>
+                <th scope="col" class="num">Total sales</th>
+                <th scope="col" class="num">Gross sales</th>
+                <th scope="col" class="num">Reversals</th>
+                <th scope="col" class="num">Shipping</th>
+                <th scope="col" class="num">Taxes</th>
+                <th scope="col">NumDen match</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr class="{% if row.status == 'error' %}row--error{% elif row.status == 'duplicate' %}row--duplicate{% endif %}">
+                  <td class="mono nowrap" data-label="Row">{{ row.line }}</td>
+                  <td data-label="Check">
+                    {% if row.status == 'ok' %}<span class="status-badge status-badge--ok">Update</span>
+                    {% elif row.status == 'duplicate' %}<span class="status-badge status-badge--warn">Matches</span>
+                    {% else %}<span class="status-badge status-badge--error">No match</span>{% endif %}
+                    {% if row.message %}<span class="cell-sub">{{ row.message }}</span>{% endif %}
+                  </td>
+                  <td class="cell-main" data-label="Shopify order">{{ row.data.name or '—' }}</td>
+                  <td class="num mono strong" data-label="Total sales">{% if row.data.total_sales_cents is defined %}{{ row.data.total_sales_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono muted" data-label="Gross sales">{{ row.data.gross_sales_cents | money }}</td>
+                  <td class="num mono muted" data-label="Reversals">{{ row.data.sales_reversals_cents | money }}</td>
+                  <td class="num mono muted" data-label="Shipping">{{ row.data.shipping_charges_cents | money }}</td>
+                  <td class="num mono muted" data-label="Taxes">{{ row.data.taxes_cents | money }}</td>
+                  <td class="cell-main" data-label="NumDen match">
+                    {% if row.data.matched_name %}
+                      {{ row.data.matched_name }}
+                      <span class="cell-sub">Current turnover {{ row.data.matched_total_cents | money }}</span>
+                    {% else %}—{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% elif parsed.kind == 'shipping' %}
+          <table class="ledger ledger--orders">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Check</th>
+                <th scope="col">Date</th>
+                <th scope="col">Platform</th>
+                <th scope="col" class="num">Sheet total</th>
+                <th scope="col" class="num">Shipping cost</th>
+                <th scope="col">Matched order</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr class="{% if row.status == 'error' %}row--error{% elif row.status == 'duplicate' %}row--duplicate{% endif %}">
+                  <td class="mono nowrap" data-label="Row">{{ row.line }}</td>
+                  <td data-label="Check">
+                    {% if row.status == 'ok' %}<span class="status-badge status-badge--ok">Matched</span>
+                    {% elif row.status == 'duplicate' %}<span class="status-badge status-badge--warn">Duplicate</span>
+                    {% else %}<span class="status-badge status-badge--error">No match</span>{% endif %}
+                    {% if row.message %}<span class="cell-sub">{{ row.message }}</span>{% endif %}
+                  </td>
+                  <td class="mono nowrap" data-label="Date">{{ row.data.order_date or '—' }}</td>
+                  <td data-label="Platform">{{ row.data.platform or '—' }}</td>
+                  <td class="num mono" data-label="Sheet total">{% if row.data.order_total_cents is defined %}{{ row.data.order_total_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono strong" data-label="Shipping cost">{% if row.data.shipping_cents is defined %}{{ row.data.shipping_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="cell-main" data-label="Matched order">
+                    {% if row.data.matched_name %}
+                      {{ row.data.matched_name }}
+                      <span class="cell-sub">Order total {{ row.data.matched_total_cents | money }} · gross {{ row.data.matched_gross_cents | money }}</span>
+                    {% else %}—{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <table class="ledger ledger--payments">
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Check</th>
+                <th scope="col">Date</th>
+                <th scope="col">Platform</th>
+                <th scope="col">Type</th>
+                <th scope="col">Reference</th>
+                <th scope="col">Description</th>
+                <th scope="col" class="num">Amount</th>
+                <th scope="col" class="num">Fee</th>
+                <th scope="col" class="num">Net</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr class="{% if row.status == 'error' %}row--error{% elif row.status == 'duplicate' %}row--duplicate{% endif %}">
+                  <td class="mono nowrap" data-label="Row">{{ row.line }}</td>
+                  <td data-label="Check">
+                    {% if row.status == 'ok' %}<span class="status-badge status-badge--ok">Ready</span>
+                    {% elif row.status == 'duplicate' %}<span class="status-badge status-badge--warn">Duplicate</span>
+                    {% else %}<span class="status-badge status-badge--error">Error</span>{% endif %}
+                    {% if row.message %}<span class="cell-sub">{{ row.message }}</span>{% endif %}
+                  </td>
+                  <td class="mono nowrap" data-label="Date">{{ row.data.payment_date or '—' }}</td>
+                  <td data-label="Platform">{{ row.data.platform or '—' }}</td>
+                  <td data-label="Type"><span class="payment-kind payment-kind--{{ row.data.kind }}">{{ payment_kinds.get(row.data.kind, row.data.kind or 'Other') }}</span></td>
+                  <td class="mono" data-label="Reference">{{ row.data.reference or '—' }}</td>
+                  <td class="cell-main" data-label="Description">{{ row.data.description or '—' }}</td>
+                  <td class="num mono" data-label="Amount">{{ row.data.amount_cents | money }}</td>
+                  <td class="num mono muted" data-label="Fee">{% if row.data.fee_cents %}{{ row.data.fee_cents | money }}{% else %}—{% endif %}</td>
+                  <td class="num mono strong" data-label="Net">{{ row.data.net_cents | money }}</td>
+                  <td data-label="Status">{{ row.data.status or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+        {% if item.total_rows > item.rows | length %}
+          <p class="hint preview-more">Showing the first {{ item.rows | length }} of {{ item.total_rows }} rows. All rows are checked when you import.</p>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+{% endfor %}
+{% endblock %}

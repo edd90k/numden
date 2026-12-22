@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Recurring expenses · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ purl('dashboard') }}">← Dashboard</a>
+    <p class="eyebrow">Repeat entry</p>
+    <h1 class="page-title">Recurring expenses</h1>
+    <p class="page-sub">Monthly bills and subscriptions (Shopify plan, domain, insurance…). Post each one into the ledger once a month.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn--accent" href="{{ url_for('new_recurring') }}">+ Add recurring expense</a>
+  </div>
+</div>
+
+<div class="panel table-wrap">
+  {% if recurring %}
+    <table class="ledger">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Category</th>
+          <th scope="col">Where from</th>
+          <th scope="col" class="num">Cost</th>
+          <th scope="col">Day each month</th>
+          <th scope="col">{{ month_key }} status</th>
+          <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recurring %}
+          <tr>
+            <td class="cell-main" data-label="Name">
+              <a class="row-link" href="{{ url_for('edit_recurring', recurring_id=r.id) }}">{{ r.name }}</a>
+              {% if not r.active %}<span class="status-badge">Paused</span>{% endif %}
+              {% if r.notes %}<span class="cell-sub" title="{{ r.notes }}">{{ r.notes }}</span>{% endif %}
+            </td>
+            <td data-label="Category"><span class="tag tag--{{ r.category }}">{{ category_pill(r.category) }}</span></td>
+            <td data-label="Where from">{{ r.vendor or '—' }}</td>
+            <td class="num mono strong" data-label="Cost">{{ r.amount_cents | money }}</td>
+            <td class="mono" data-label="Day each month">{{ r.day_of_month }}</td>
+            <td data-label="{{ month_key }} status">
+              {% if r.posted_this_month %}
+                <span class="status-badge status-badge--ok">Posted</span>
+              {% elif r.active %}
+                <span class="status-badge status-badge--warn">Not posted yet</span>
+              {% else %}
+                <span class="dim">Paused</span>
+              {% endif %}
+            </td>
+            <td class="actions">
+              {% if r.active and not r.posted_this_month %}
+                <form method="post" action="{{ url_for('post_recurring', recurring_id=r.id) }}" data-confirm="Post “{{ r.name }}” as an expense for {{ month_key }}?">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <button class="btn btn--sm btn--accent" type="submit">Post this month</button>
+                </form>
+              {% endif %}
+              <a class="icon-btn" href="{{ url_for('edit_recurring', recurring_id=r.id) }}" title="Edit recurring expense" aria-label="Edit {{ r.name }}">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
+              </a>
+              <form method="post" action="{{ url_for('delete_recurring', recurring_id=r.id) }}" data-confirm="Delete this recurring template? Already posted expenses stay in the ledger.">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <button class="icon-btn icon-btn--danger" type="submit" title="Delete recurring expense" aria-label="Delete {{ r.name }}">×</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty">
+      <div class="empty__mark" aria-hidden="true">↻</div>
+      <h3>No recurring expenses yet</h3>
+      <p>Add regular bills like your Shopify plan or domain renewal, then post them with one click each month.</p>
+      <div class="empty__actions"><a class="btn btn--accent" href="{{ url_for('new_recurring') }}">+ Add recurring expense</a></div>
+    </div>
+  {% endif %}
+</div>
+
+<p class="hint">Posting creates a normal expense for the current month and marks it posted so it cannot be added twice. You can still edit that expense afterwards in the ledger.</p>
+{% endblock %}

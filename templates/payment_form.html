@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}{% if payment %}Edit payout{% else %}Add payout{% endif %} · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ back_url }}">← Back</a>
+    <p class="eyebrow">{% if payment %}Edit payout{% else %}New payout{% endif %}</p>
+    <h1 class="page-title">{% if payment %}Edit payout{% else %}Add a payout{% endif %}</h1>
+    <p class="page-sub">Record money actually paid into your bank from a platform — no CSV import needed.</p>
+  </div>
+</div>
+
+{% if errors %}
+  <div class="alert alert--error" role="alert">
+    <strong>Check these before saving:</strong>
+    <ul>
+      {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ action_url }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="payment_date">Date</label>
+        <input type="date" id="payment_date" name="payment_date" value="{{ form.payment_date }}" required>
+      </div>
+      <div class="field">
+        <label for="platform">Platform</label>
+        <input type="text" id="platform" name="platform" list="platform-list" value="{{ form.platform }}" placeholder="Shopify" maxlength="60" required>
+        <datalist id="platform-list">
+          {% for platform in platforms %}<option value="{{ platform }}">{% endfor %}
+        </datalist>
+      </div>
+
+      <div class="field field--full">
+        <label for="description">Description <span class="label-hint">optional</span></label>
+        <input type="text" id="description" name="description" value="{{ form.description }}" placeholder="e.g. Shopify payout, Etsy deposit" maxlength="300" autofocus>
+      </div>
+
+      <div class="field">
+        <label for="reference">Reference <span class="label-hint">optional</span></label>
+        <input type="text" id="reference" name="reference" value="{{ form.reference }}" placeholder="Bank reference or payout ID" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="currency">Currency <span class="label-hint">optional</span></label>
+        <input type="text" id="currency" name="currency" value="{{ form.currency }}" placeholder="GBP" maxlength="10" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="net">Paid in <span class="label-hint">net amount received</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="net" name="net" inputmode="decimal" value="{{ form.net }}" placeholder="0.00" autocomplete="off" required>
+        </div>
+        <p class="hint">The amount that actually landed in your bank account.</p>
+      </div>
+      <div class="field">
+        <label for="fee">Fee deducted <span class="label-hint">optional</span></label>
+        <div class="money-input">
+          <span>{{ settings.currency }}</span>
+          <input type="text" id="fee" name="fee" inputmode="decimal" value="{{ form.fee }}" placeholder="0.00" autocomplete="off">
+        </div>
+        <p class="hint">Any platform or payout fee taken before the money reached your bank. Leave 0.00 if none.</p>
+      </div>
+
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status" required>
+          {% set known_statuses = ['paid', 'deposited', 'pending', 'failed', 'cancelled'] %}
+          <option value="paid"{% if form.status == 'paid' %} selected{% endif %}>Paid in</option>
+          <option value="deposited"{% if form.status == 'deposited' %} selected{% endif %}>Deposited</option>
+          <option value="pending"{% if form.status == 'pending' %} selected{% endif %}>Pending</option>
+          <option value="failed"{% if form.status == 'failed' %} selected{% endif %}>Failed</option>
+          <option value="cancelled"{% if form.status == 'cancelled' %} selected{% endif %}>Cancelled</option>
+          {% if form.status and form.status not in known_statuses %}
+            <option value="{{ form.status }}" selected>{{ form.status }}</option>
+          {% endif %}
+        </select>
+        <p class="hint">Pending and failed payouts stay in the ledger but are not counted as money received.</p>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">{% if payment %}Save changes{% else %}Save payout{% endif %}</button>
+      <a class="btn" href="{{ back_url }}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel info-card">
+      <p class="eyebrow">How payouts count</p>
+      <p><strong>Paid in</strong> is the net amount received in your bank. It appears as <strong>Payout to bank (received)</strong> on the dashboard and in the payments ledger.</p>
+      <p>Payouts are not added on top of order turnover — they are the cash paid out from the platform account.</p>
+      <p>If you enter a <strong>fee deducted</strong>, NumDen stores it as a negative fee on the payout. Any part not already counted in order or platform fees is added once under <strong>Other platform fees</strong> in Expenses.</p>
+    </div>
+
+    <div class="panel info-card">
+      <p class="eyebrow">Rather import?</p>
+      <p>You can still import a Shopify payouts CSV or Etsy deposits CSV from the payments ledger. Manual payouts and imported rows live in the same list and are summarised together.</p>
+      <a class="btn btn--sm" href="{{ url_for('import_csv') }}">Import CSV files</a>
+    </div>
+
+    {% if payment %}
+      <div class="panel panel--danger">
+        <p class="eyebrow">Danger zone</p>
+        <p class="hint">Deleting this payout removes it from the payments ledger and dashboard totals. This cannot be undone.</p>
+        <form method="post" action="{{ delete_url }}" data-confirm="Delete this payout? This cannot be undone.">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+          <button class="btn btn--danger" type="submit">Delete payout</button>
+        </form>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

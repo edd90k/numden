@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{% if category %}Edit category{% else %}New category{% endif %} · NumDen{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{{ url_for('settings') }}#categories">← Settings</a>
+    <p class="eyebrow">Expense category</p>
+    <h1 class="page-title">{% if category %}Edit category{% else %}Add a category{% endif %}</h1>
+    <p class="page-sub">This is what you pick in the expense dropdown. The totals group decides which line it adds to on the dashboard.</p>
+  </div>
+</div>
+
+{% if errors %}
+  <div class="alert alert--error" role="alert">
+    <strong>Check these before saving:</strong>
+    <ul>
+      {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ action_url }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+    <div class="form-grid">
+      <div class="field field--full">
+        <label for="label">Category name</label>
+        <input type="text" id="label" name="label" value="{{ form.label }}" placeholder="e.g. Platform bill (subscription + shipping)" maxlength="60" required autofocus>
+        <p class="hint">Shown in the expense dropdown and in the expense table. Up to 60 characters.</p>
+      </div>
+
+      <div class="field">
+        <label for="bucket">Totals group</label>
+        <select id="bucket" name="bucket" required>
+          {% for key, name in buckets.items() %}
+            <option value="{{ key }}"{% if form.bucket == key %} selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">Where this category's costs appear in the dashboard totals.</p>
+      </div>
+
+      <div class="field field--full">
+        <label for="hint">Hint <span class="label-hint">optional</span></label>
+        <textarea id="hint" name="hint" rows="3" maxlength="200" placeholder="Explain what belongs in this category…">{{ form.hint }}</textarea>
+        <p class="hint">Shown next to the category guide on the expense form.</p>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--accent" type="submit">{% if category %}Save category{% else %}Add category{% endif %}</button>
+      <a class="btn" href="{{ url_for('settings') }}#categories">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="side-stack">
+    <div class="panel info-card">
+      <p class="eyebrow">Totals groups</p>
+      <dl class="category-guide">
+        {% for key, name in buckets.items() %}
+          <div>
+            <dt><span class="bucket-badge">{{ name }}</span></dt>
+            <dd>{{ bucket_hints.get(key, '') }} Adds to the {{ name }} line on the dashboard.</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </div>
+
+    {% if category %}
+      <div class="panel info-card">
+        <p class="eyebrow">About this category</p>
+        {% if category.is_builtin %}
+          <p>This is a built-in category, so it can be renamed or regrouped but not deleted. Expenses already using it will show the new name automatically.</p>
+        {% else %}
+          <p>This is a custom category. It can be removed once no expenses use it.</p>
+        {% endif %}
+        <p>{{ usage }} expense{% if usage != 1 %}s{% endif %} currently use{{ 's' if usage == 1 else '' }} it.</p>
+      </div>
+
+      {% if not category.is_builtin %}
+        <div class="panel panel--danger">
+          <p class="eyebrow">Danger zone</p>
+          {% if usage %}
+            <p class="hint">This category is used by {{ usage }} expense{% if usage != 1 %}s{% endif %}. Move or delete those expenses before removing it.</p>
+            <button class="btn btn--danger" type="button" disabled title="Still in use">Delete category</button>
+          {% else %}
+            <p class="hint">Deleting this category removes it from the expense dropdown. This cannot be undone.</p>
+            <form method="post" action="{{ delete_url }}" data-confirm="Delete this category?">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button class="btn btn--danger" type="submit">Delete category</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

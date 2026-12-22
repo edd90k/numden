@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="{{ settings.theme|default('vstanced') }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="{{ '#f6efe4' if settings.theme in ['cozy_latte', 'cozy_sage'] else '#0a0a0b' }}">
+  <title>{% block title %}NumDen{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{% if request.endpoint == 'setup' %}setup-mode{% endif %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-head">
+    <div class="container head-inner">
+      {% if request.endpoint == 'setup' %}
+        <span class="brand">NUM<span class="brand__slash">D</span>EN<span class="brand__tag">sole traders book</span></span>
+      {% else %}
+        <a class="brand" href="{{ purl('dashboard') }}" aria-label="{{ settings.business_name }} home">{{ settings.business_name }}</a>
+        <nav class="nav" aria-label="Primary">
+          <a href="{{ purl('dashboard') }}" class="{% if request.endpoint in ['dashboard', 'new_order', 'edit_order', 'new_expense', 'edit_expense'] %}is-active{% endif %}">Dashboard</a>
+          <a href="{{ url_for('ledger') }}" class="{% if request.endpoint in ['ledger'] %}is-active{% endif %}">Ledger</a>
+          <a href="{{ url_for('recurring_list') }}" class="{% if request.endpoint in ['recurring_list', 'new_recurring', 'edit_recurring'] %}is-active{% endif %}">Recurring</a>
+          <a href="{{ url_for('settings') }}" class="{% if request.endpoint in ['settings', 'new_category', 'edit_category'] %}is-active{% endif %}">Settings</a>
+        </nav>
+        <div class="head-tools">
+          <a class="btn btn--accent btn--sm" href="{{ purl('new_order') }}">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            New order
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main id="main" class="container page">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flashes" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash flash--{{ category }}">
+              <span>{{ message }}</span>
+              <button type="button" class="flash__close" data-dismiss aria-label="Dismiss message">×</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-foot">
+    <div class="container foot-inner">
+      {% if request.endpoint == 'setup' %}
+        <span>NumDen <span class="foot-dot">·</span> Sole traders book <span class="foot-dot">·</span> first-run setup</span>
+        <span>Everything can be changed later in Settings <span class="foot-dot">·</span> data stays on this machine</span>
+      {% else %}
+        <span>NumDen v{{ app_version }} <span class="foot-dot">·</span> Sole traders book <span class="foot-dot">·</span> data stays on this machine</span>
+        <span>
+          {% if latest_backup %}
+            Last backup {{ latest_backup.mtime | datetime_local }} <span class="foot-dot">·</span> <a href="{{ url_for('settings') }}#backups">Backups</a>
+          {% else %}
+            No backup yet <span class="foot-dot">·</span> <a href="{{ url_for('settings') }}#backups">Backups</a>
+          {% endif %}
+        </span>
+      {% endif %}
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
