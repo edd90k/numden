@@ -44,6 +44,23 @@
   </div>
 {%- endmacro %}
 
+{% macro font_picker(selected) -%}
+  <div class="font-grid" role="radiogroup" aria-label="Font">
+    {% for key, info in fonts.items() %}
+      <label class="font-option">
+        <input type="radio" name="font" value="{{ key }}"{% if selected == key %} checked{% endif %}>
+        <span class="font-card font-card--{{ key }}">
+          <span class="font-card__body">
+            <b>{{ info.label }}</b>
+            <small>{{ info.tagline }}</small>
+          </span>
+          <span class="font-card__sample">Aa Bb Cc · 123</span>
+        </span>
+      </label>
+    {% endfor %}
+  </div>
+{%- endmacro %}
+
 {% macro theme_picker(selected) -%}
   <div class="theme-grid" role="radiogroup" aria-label="Theme">
     {% for key, info in themes.items() %}

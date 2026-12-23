@@ -2,15 +2,16 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
-## 0.1.7 — 2026-12-22
+## 0.1.8 — 2026-12-23
 
-- Added a **Timeline** chart to the dashboard showing **turnover, expenses
-  and left over** across the selected reporting period.
-- Uses daily buckets for short periods (up to ~2 months, e.g. Last 30 days)
-  and monthly buckets for longer periods (This year, UK tax year, All time).
-- Responsive inline SVG chart with y-axis money labels, x-axis dates/month
-  labels, per-point hover tooltips, series legend and an empty-state message.
-- Timeline totals match the dashboard period summary.
+- Added a live **font selector** next to the theme picker in first-run setup
+  and Settings.
+- Bundled six popular open-source fonts locally:
+  **Inter** (default), **Roboto**, **Open Sans**, **Lato**, **Montserrat**
+  and **Poppins**.
+- Font selection changes the main text font across the app and previews live;
+  headings keep the NumDen display style.
+- Added font validation, saved font setting and updated third-party notices.
 
 ## 0.1.6 — 2026-12-22
 

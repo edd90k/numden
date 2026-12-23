@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import currency_picker, theme_picker with context %}
+{% from "_macros.html" import currency_picker, theme_picker, font_picker with context %}
 {% block title %}Setup · NumDen{% endblock %}
 
 {% block content %}
@@ -97,9 +97,14 @@
     <section class="setup-step">
       <span class="setup-step__num">04</span>
       <div class="setup-step__body">
-        <h2>Theme</h2>
-        <p>Start with a favourite — the preview changes as you pick.</p>
+        <h2>Theme &amp; font</h2>
+        <p>Pick a palette, then choose the main text font — both preview live and can be changed later.</p>
         {{ theme_picker(selected_theme) }}
+        <div class="field setup-font-field">
+          <label>Font</label>
+          {{ font_picker(form.font) }}
+          <p class="hint">Open-source fonts bundled locally. Headings keep the NumDen display style.</p>
+        </div>
       </div>
     </section>
 

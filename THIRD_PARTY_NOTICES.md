@@ -3,8 +3,9 @@
 NumDen itself is licensed under the Apache License 2.0 (see `LICENSE` and
 `NOTICE`). The project bundles or depends on the following third-party works:
 
-- **Barlow Condensed** and **Inter** fonts — bundled under `static/fonts/` —
-  are distributed under the SIL Open Font License 1.1
+- **Barlow Condensed**, **Inter**, **Roboto**, **Open Sans**, **Lato**,
+  **Montserrat** and **Poppins** fonts — bundled under `static/fonts/` — are
+  distributed under the SIL Open Font License 1.1
   (<https://openfontlicense.org>).
 - **Flask** — BSD-3-Clause.
 - **Gunicorn** — MIT.

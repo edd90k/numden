@@ -52,6 +52,62 @@
   font-display: swap;
   src: url("fonts/567244088c9c.woff2") format("woff2");
 }
+@font-face {
+  font-family: "Roboto";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/roboto-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/open-sans-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/montserrat-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/lato-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/lato-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/poppins-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/poppins-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/poppins-700.woff2") format("woff2");
+}
 
 :root {
   --bg: #0a0a0b;
@@ -126,6 +182,25 @@
   --body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --gutter: clamp(18px, 4vw, 44px);
+}
+
+html[data-font="inter"] {
+  --body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-font="roboto"] {
+  --body: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-font="open_sans"] {
+  --body: "Open Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-font="lato"] {
+  --body: "Lato", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-font="montserrat"] {
+  --body: "Montserrat", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-font="poppins"] {
+  --body: "Poppins", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *,
@@ -3011,8 +3086,109 @@ body.setup-mode .page {
   --tc-accent-soft: rgba(63, 125, 90, 0.22);
 }
 
+.font-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.font-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.font-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.font-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel-2);
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.font-option:hover .font-card {
+  border-color: var(--accent-line);
+  transform: translateY(-1px);
+}
+
+.font-option input:checked + .font-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.font-option input:focus-visible + .font-card {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.font-card__body {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.font-card__body b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.font-card__body small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.font-card__sample {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.font-card--inter .font-card__sample {
+  font-family: "Inter", sans-serif;
+}
+.font-card--roboto .font-card__sample {
+  font-family: "Roboto", sans-serif;
+}
+.font-card--open_sans .font-card__sample {
+  font-family: "Open Sans", sans-serif;
+}
+.font-card--lato .font-card__sample {
+  font-family: "Lato", sans-serif;
+}
+.font-card--montserrat .font-card__sample {
+  font-family: "Montserrat", sans-serif;
+}
+.font-card--poppins .font-card__sample {
+  font-family: "Poppins", sans-serif;
+}
+
+.setup-font-field {
+  margin-top: 16px;
+}
+
 @media (max-width: 760px) {
-  .theme-grid {
+  .theme-grid,
+  .font-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3031,7 +3207,8 @@ body.setup-mode .page {
     width: 100%;
   }
 
-  .theme-grid {
+  .theme-grid,
+  .font-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -3518,141 +3695,6 @@ body.setup-mode .page {
   .filter-field--wide {
     grid-column: 1 / -1;
   }
-}
-
-/* --- timeline chart ------------------------------------------------------ */
-
-.timeline-panel {
-  margin-top: 14px;
-  padding: 18px 20px 12px;
-}
-
-.timeline-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px 24px;
-  flex-wrap: wrap;
-}
-
-.timeline-head h3 {
-  margin: 2px 0 0;
-  font-family: var(--display);
-  font-size: 22px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--text);
-}
-
-.timeline-head .hint {
-  margin: 3px 0 0;
-}
-
-.timeline-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  padding-top: 4px;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.timeline-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.timeline-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-.timeline-dot--turnover {
-  background: var(--accent);
-}
-
-.timeline-dot--expenses {
-  background: var(--accent-2);
-}
-
-.timeline-dot--left {
-  background: var(--text);
-}
-
-.timeline-chart {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 6px;
-  overflow: visible;
-}
-
-.tl-grid {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.tl-grid--zero {
-  stroke: var(--line-2);
-}
-
-.tl-axis-label {
-  fill: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-
-.tl-area {
-  fill: var(--accent);
-  opacity: 0.08;
-}
-
-.tl-line {
-  fill: none;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tl-line--turnover {
-  stroke: var(--accent);
-}
-
-.tl-line--expenses {
-  stroke: var(--accent-2);
-}
-
-.tl-line--left {
-  stroke: var(--text);
-}
-
-.tl-point {
-  stroke: var(--panel);
-  stroke-width: 1.2;
-}
-
-.tl-point--turnover {
-  fill: var(--accent);
-}
-
-.tl-point--expenses {
-  fill: var(--accent-2);
-}
-
-.tl-point--left {
-  fill: var(--text);
-}
-
-.timeline-empty {
-  margin-top: 10px;
-  border: 1px solid var(--line);
 }
 
 /* --- payments & payouts -------------------------------------------------- */

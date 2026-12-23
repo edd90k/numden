@@ -29,6 +29,9 @@
     if (target.matches && target.matches('input[name="theme"][type="radio"]')) {
       document.documentElement.setAttribute("data-theme", target.value);
     }
+    if (target.matches && target.matches('input[name="font"][type="radio"]')) {
+      document.documentElement.setAttribute("data-font", target.value);
+    }
     if (target.matches && target.matches('input[name="currency_preset"]')) {
       var picker = target.closest("[data-currency-picker]");
       var custom = picker && picker.querySelector("[data-currency-custom]");

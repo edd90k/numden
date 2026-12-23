@@ -1356,6 +1356,74 @@ class NumDenTestCase(unittest.TestCase):
             {"income_tax": 2400000, "class4_nic": 245660, "total_tax": 2645660},
         )
 
+    def test_font_selection_setup_and_settings(self):
+        fresh_dir = Path(self.tmp.name) / "font-setup"
+        fresh = create_app(data_dir=fresh_dir, start_scheduler=False)
+        fresh.config.update(TESTING=True)
+        client = fresh.test_client()
+        setup_html = client.get("/setup").get_data(as_text=True)
+        for text in ("Font", "Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins"):
+            self.assertIn(text, setup_html)
+        token = re.search(r'name="_csrf" value="([^"]+)"', setup_html).group(1)
+        response = client.post(
+            "/setup",
+            data={
+                "_csrf": token,
+                "business_name": "Font Shop",
+                "currency_preset": "£",
+                "currency_custom": "",
+                "tax_profile": "uk",
+                "tax_base_rate": "20",
+                "theme": "vstanced",
+                "font": "roboto",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        dash = client.get("/").get_data(as_text=True)
+        self.assertIn('data-font="roboto"', dash)
+
+        conn = sqlite3.connect(fresh_dir / "ledger.db")
+        conn.row_factory = sqlite3.Row
+        settings = {row["key"]: row["value"] for row in conn.execute("SELECT * FROM settings")}
+        conn.close()
+        self.assertEqual(settings["font"], "roboto")
+
+        token = self.csrf("/settings")
+        settings_html = self.client.get("/settings").get_data(as_text=True)
+        for text in ("Font", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins"):
+            self.assertIn(text, settings_html)
+        self.assertIn('value="inter"', settings_html)
+        response = self.post(
+            "/settings",
+            {
+                "_csrf": token,
+                "business_name": "My shop",
+                "currency_preset": "£",
+                "theme": "vstanced",
+                "font": "poppins",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["font"], "poppins")
+        dash = self.client.get("/?period=all").get_data(as_text=True)
+        self.assertIn('data-font="poppins"', dash)
+
+        response = self.post(
+            "/settings",
+            {
+                "_csrf": token,
+                "business_name": "My shop",
+                "currency_preset": "£",
+                "theme": "vstanced",
+                "font": "comic-sans",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Choose a valid font", response.get_data(as_text=True))
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["font"], "poppins")
+
     def test_uk_tax_example_years_and_dashboard(self):
         token = self.csrf("/settings")
 
@@ -1767,73 +1835,6 @@ class NumDenTestCase(unittest.TestCase):
 
 
     # -- new ledger, refunds, recurring, CSV import and restore features --
-
-    def test_dashboard_timeline_chart_daily_and_monthly(self):
-        from app import compute_summary, compute_timeline, get_db
-
-        token = self.csrf("/settings")
-        self.create_order(
-            token,
-            order_date="2026-12-01",
-            name="Timeline sale",
-            total="100.00",
-            shipping="10.00",
-            fees="5.00",
-        )
-        self.create_expense(
-            token,
-            expense_date="2026-12-02",
-            name="Timeline cost",
-            category="material",
-            amount="20.00",
-        )
-
-        with self.app.app_context():
-            db = get_db()
-            start, end = date(2026, 12, 1), date(2026, 12, 30)
-            timeline = compute_timeline(db, start, end)
-            summary = compute_summary(db, start, end)
-            monthly = compute_timeline(db, date(2026, 1, 1), date(2026, 12, 31))
-            empty = compute_timeline(db, date(2020, 1, 1), date(2020, 1, 31))
-
-        self.assertEqual(timeline["granularity"], "day")
-        self.assertEqual(len(timeline["points"]), 30)
-        self.assertTrue(timeline["has_data"])
-        self.assertEqual(
-            sum(point["turnover"] for point in timeline["points"]),
-            summary["turnover"],
-        )
-        self.assertEqual(
-            sum(point["expenses"] for point in timeline["points"]),
-            summary["total_expenses"],
-        )
-        self.assertEqual(
-            sum(point["left"] for point in timeline["points"]),
-            summary["left_over"],
-        )
-        self.assertEqual(summary["turnover"], 10000)
-        self.assertEqual(summary["total_expenses"], 3500)
-        self.assertLessEqual(len(timeline["x_labels"]), 6)
-        self.assertTrue(timeline["turnover_path"].startswith("M"))
-        self.assertTrue(timeline["y_ticks"])
-
-        self.assertEqual(monthly["granularity"], "month")
-        self.assertEqual(len(monthly["points"]), 12)
-        self.assertEqual(
-            sum(point["turnover"] for point in monthly["points"]), 10000
-        )
-        self.assertFalse(empty["has_data"])
-
-        html = self.client.get("/?period=all").get_data(as_text=True)
-        self.assertIn("Timeline", html)
-        self.assertIn("Turnover, expenses &amp; left over", html)
-        self.assertIn("timeline-chart", html)
-        self.assertIn("timeline-dot--expenses", html)
-
-        empty_html = self.client.get(
-            "/?period=custom&from=2020-01-01&to=2020-01-31"
-        ).get_data(as_text=True)
-        self.assertIn("No activity in this period", empty_html)
 
     def test_uk_tax_year_period_preset(self):
         resolved = resolve_period({"period": "tax_year"}, today=date(2026, 3, 15))

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import currency_picker, theme_picker with context %}
+{% from "_macros.html" import currency_picker, theme_picker, font_picker with context %}
 {% block title %}Settings · NumDen{% endblock %}
 
 {% block content %}
@@ -46,6 +46,12 @@
       <label>Theme</label>
       {{ theme_picker(settings.theme) }}
       <p class="hint">Pick a palette. It previews live as you select it and saves with this form.</p>
+    </div>
+
+    <div class="field field--full">
+      <label>Font</label>
+      {{ font_picker(settings.font) }}
+      <p class="hint">Open-source fonts bundled locally. Headings keep the NumDen display style; this changes the main text font and previews live.</p>
     </div>
 
     <div class="form-actions">
@@ -199,7 +205,7 @@
         <dd>Sole traders book</dd>
       </div>
     </dl>
-    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.6 → 0.1.7).</p>
+    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.7 → 0.1.8).</p>
     <form method="post" action="{{ url_for('open_data_folder') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings') }}#about">

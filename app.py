@@ -11,7 +11,6 @@ import csv
 import hmac
 import io
 import json
-import math
 import os
 import re
 import secrets
@@ -73,6 +72,7 @@ DEFAULT_SETTINGS = {
     "custom_tax_allowance": "0.00",
     "custom_tax_name": "Custom tax estimate",
     "theme": "vstanced",
+    "font": "inter",
     "setup_complete": "0",
     "default_period": "last_30_days",
 }
@@ -104,6 +104,39 @@ THEMES = {
     "catppuccin": {"label": "Catppuccin Mocha", "tagline": "Dark mauve · teal"},
     "cozy_latte": {"label": "Cozy Latte", "tagline": "Bright cream · caramel"},
     "cozy_sage": {"label": "Cozy Sage", "tagline": "Bright sage · forest"},
+}
+
+FONT_OPTIONS = {
+    "inter": {
+        "label": "Inter",
+        "family": "Inter",
+        "tagline": "Neutral · highly legible",
+    },
+    "roboto": {
+        "label": "Roboto",
+        "family": "Roboto",
+        "tagline": "Clean · versatile",
+    },
+    "open_sans": {
+        "label": "Open Sans",
+        "family": "Open Sans",
+        "tagline": "Friendly · easy reading",
+    },
+    "lato": {
+        "label": "Lato",
+        "family": "Lato",
+        "tagline": "Warm · classic",
+    },
+    "montserrat": {
+        "label": "Montserrat",
+        "family": "Montserrat",
+        "tagline": "Geometric · bold",
+    },
+    "poppins": {
+        "label": "Poppins",
+        "family": "Poppins",
+        "tagline": "Rounded · modern",
+    },
 }
 
 DEFAULT_PLATFORMS = [
@@ -1902,222 +1935,6 @@ def compute_summary(db: sqlite3.Connection, start: date | None, end: date | None
     }
 
 
-def _axis_money(cents: int, symbol: str) -> str:
-    value = cents / 100.0
-    if abs(value) >= 1000:
-        text = f"{value / 1000:.1f}k"
-    elif abs(value) >= 100 or abs(value - round(value)) < 0.005:
-        text = f"{value:,.0f}"
-    else:
-        text = f"{value:,.2f}"
-    return f"{symbol}{text}"
-
-
-def compute_timeline(
-    db: sqlite3.Connection,
-    start: date | None,
-    end: date | None,
-    currency: str = "£",
-) -> dict:
-    """Build daily/monthly turnover, expenses and left-over chart data."""
-    if not start or not end:
-        row = db.execute(
-            """
-            SELECT MIN(d) AS first, MAX(d) AS last FROM (
-                SELECT order_date AS d FROM orders
-                UNION ALL SELECT expense_date AS d FROM expenses
-                UNION ALL SELECT payment_date AS d FROM payments
-            )
-            """
-        ).fetchone()
-        if not row or not row["first"] or not row["last"]:
-            return {"has_data": False, "points": [], "granularity": "day"}
-        start = date.fromisoformat(row["first"])
-        end = date.fromisoformat(row["last"])
-    if start > end:
-        start, end = end, start
-
-    span_days = (end - start).days
-    granularity = "day" if span_days <= 62 else "month"
-    buckets: list[tuple[date, date, str, str]] = []
-    if granularity == "day":
-        cursor = start
-        while cursor <= end:
-            same_year = cursor.year == end.year
-            buckets.append(
-                (
-                    cursor,
-                    cursor,
-                    cursor.strftime("%d %b"),
-                    cursor.strftime("%d %b %Y") if same_year else cursor.strftime("%d %b %Y"),
-                )
-            )
-            cursor += timedelta(days=1)
-    else:
-        year, month = start.year, start.month
-        while (year, month) <= (end.year, end.month):
-            month_start = date(year, month, 1)
-            month_end = date(year, month, calendar.monthrange(year, month)[1])
-            if month_start < start:
-                month_start = start
-            if month_end > end:
-                month_end = end
-            buckets.append(
-                (
-                    month_start,
-                    month_end,
-                    month_start.strftime("%b"),
-                    month_start.strftime("%b %Y"),
-                )
-            )
-            if month == 12:
-                year, month = year + 1, 1
-            else:
-                month += 1
-
-    raw_points = []
-    for bucket_start, bucket_end, label, full_label in buckets:
-        bucket_summary = compute_summary(db, bucket_start, bucket_end)
-        raw_points.append(
-            {
-                "label": label,
-                "full_label": full_label,
-                "turnover": int(bucket_summary["turnover"]),
-                "expenses": int(bucket_summary["total_expenses"]),
-                "left": int(bucket_summary["left_over"]),
-            }
-        )
-
-    has_data = any(
-        point["turnover"] or point["expenses"] or point["left"]
-        for point in raw_points
-    )
-    values = [
-        value
-        for point in raw_points
-        for value in (point["turnover"], point["expenses"], point["left"])
-    ]
-    max_value = max([0] + values)
-    min_value = min([0] + values)
-    if max_value == min_value:
-        max_value = 100
-    raw_step = max(1.0, (max_value - min_value) / 4.0)
-    magnitude = 10 ** math.floor(math.log10(max(1.0, raw_step)))
-    step = magnitude
-    for mult in (1, 2, 2.5, 5, 10):
-        candidate = mult * magnitude
-        if candidate >= raw_step:
-            step = candidate
-            break
-    tick_min = math.floor(min_value / step) * step
-    tick_max = math.ceil(max_value / step) * step
-    if tick_max <= tick_min:
-        tick_max = tick_min + step
-
-    plot_left, plot_right = 72.0, 886.0
-    plot_top, plot_bottom = 16.0, 204.0
-    count = len(raw_points)
-    plot_width = plot_right - plot_left
-    plot_height = plot_bottom - plot_top
-
-    def x_for(index: int) -> float:
-        if count <= 1:
-            return plot_left + plot_width / 2
-        return plot_left + (plot_width * index / (count - 1))
-
-    def y_for(value: int) -> float:
-        return plot_top + (tick_max - value) / (tick_max - tick_min) * plot_height
-
-    points = []
-    for index, point in enumerate(raw_points):
-        x = x_for(index)
-        tooltip = (
-            f"{point['full_label']} — Turnover {format_money(point['turnover'], currency)} · "
-            f"Expenses {format_money(point['expenses'], currency)} · "
-            f"Left over {format_money(point['left'], currency)}"
-        )
-        points.append(
-            {
-                **point,
-                "x": round(x, 2),
-                "y_turnover": round(y_for(point["turnover"]), 2),
-                "y_expenses": round(y_for(point["expenses"]), 2),
-                "y_left": round(y_for(point["left"]), 2),
-                "tooltip": tooltip,
-            }
-        )
-
-    tick_count = int(round((tick_max - tick_min) / step))
-    y_ticks = []
-    for index in range(tick_count + 1):
-        value = int(round(tick_min + index * step))
-        y_ticks.append(
-            {
-                "value": value,
-                "label": _axis_money(value, currency),
-                "y": round(y_for(value), 2),
-                "zero": value == 0,
-            }
-        )
-
-    label_count = min(6, count)
-    if count:
-        indexes = sorted(
-            {
-                round(i * (count - 1) / (label_count - 1))
-                for i in range(label_count)
-            }
-            if label_count > 1
-            else {0}
-        )
-    else:
-        indexes = []
-    x_labels = [
-        {"x": points[i]["x"], "label": points[i]["label"]} for i in indexes
-    ]
-
-    def path_for(key: str) -> str:
-        if not points:
-            return ""
-        return " ".join(
-            f"{'M' if index == 0 else 'L'}{point['x']:.2f},{point[key]:.2f}"
-            for index, point in enumerate(points)
-        )
-
-    zero_y = round(y_for(0), 2)
-    area_path = ""
-    if points:
-        area_path = (
-            f"M{points[0]['x']:.2f},{zero_y:.2f} "
-            + " ".join(
-                f"L{point['x']:.2f},{point['y_turnover']:.2f}" for point in points
-            )
-            + f" L{points[-1]['x']:.2f},{zero_y:.2f} Z"
-        )
-
-    return {
-        "has_data": has_data,
-        "granularity": granularity,
-        "granularity_label": "Daily" if granularity == "day" else "Monthly",
-        "start_label": start.strftime("%d %b %Y"),
-        "end_label": end.strftime("%d %b %Y"),
-        "width": 900,
-        "height": 230,
-        "plot_left": plot_left,
-        "plot_right": plot_right,
-        "plot_top": plot_top,
-        "plot_bottom": plot_bottom,
-        "zero_y": zero_y,
-        "points": points,
-        "y_ticks": y_ticks,
-        "x_labels": x_labels,
-        "turnover_path": path_for("y_turnover"),
-        "expenses_path": path_for("y_expenses"),
-        "left_path": path_for("y_left"),
-        "turnover_area": area_path,
-    }
-
-
 # ---------------------------------------------------------------------------
 # Upload handling
 # ---------------------------------------------------------------------------
@@ -2802,6 +2619,8 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             shop_settings = get_settings()
             if shop_settings.get("theme") not in THEMES:
                 shop_settings["theme"] = "vstanced"
+            if shop_settings.get("font") not in FONT_OPTIONS:
+                shop_settings["font"] = "inter"
         except Exception:
             shop_settings = dict(DEFAULT_SETTINGS)
 
@@ -2857,6 +2676,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "order_statuses": ORDER_STATUSES,
             "payment_kinds": PAYMENT_KINDS,
             "themes": THEMES,
+            "fonts": FONT_OPTIONS,
             "currency_presets": CURRENCY_PRESETS,
             "upload_accept": UPLOAD_ACCEPT,
             "max_upload_mb": current_app.config["MAX_UPLOAD_BYTES"] // (1024 * 1024),
@@ -2877,13 +2697,6 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             resolve_tax_year(request.args, profile_key=tax_profile),
             shop_settings,
         )
-        timeline = compute_timeline(
-            db,
-            period["start"],
-            period["end"],
-            shop_settings.get("currency", "£"),
-        )
-
         where, params = date_filter("order_date", period["start"], period["end"])
         orders = [
             dict(row)
@@ -2926,7 +2739,6 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             order_files=order_files,
             expense_files=expense_files,
             tax=tax,
-            timeline=timeline,
         )
 
     # -- ledger (search, filters and full view) ----------------------------
@@ -4748,6 +4560,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             currency = currency_from_form(request.form)
             current = get_settings()
             theme = (request.form.get("theme") or current.get("theme") or "vstanced").strip()
+            font = (request.form.get("font") or current.get("font") or "inter").strip()
             default_period = (
                 request.form.get("default_period")
                 or current.get("default_period")
@@ -4760,6 +4573,8 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 errors.append("Currency symbol cannot be empty.")
             if theme not in THEMES:
                 errors.append("Choose a valid theme.")
+            if font not in FONT_OPTIONS:
+                errors.append("Choose a valid font.")
             if default_period not in DEFAULT_PERIOD_KEYS:
                 errors.append("Choose a valid default dashboard period.")
             if errors:
@@ -4771,6 +4586,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 "business_name": business_name,
                 "currency": currency,
                 "theme": theme,
+                "font": font,
                 "default_period": default_period,
             }
             for key, value in values.items():
@@ -4805,9 +4621,14 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 "custom_tax_allowance": "0.00",
                 "custom_tax_name": "Custom tax estimate",
                 "theme": "vstanced",
+                "font": "inter",
             }
             return render_template(
-                "setup.html", form=form, errors=[], selected_theme="vstanced"
+                "setup.html",
+                form=form,
+                errors=[],
+                selected_theme="vstanced",
+                selected_font="inter",
             )
 
         form = {
@@ -4820,6 +4641,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "custom_tax_allowance": _form_text("custom_tax_allowance", 40),
             "custom_tax_name": _form_text("custom_tax_name", 80),
             "theme": _form_text("theme", 40),
+            "font": _form_text("font", 30) or "inter",
         }
         errors: list[str] = []
         business_name = form["business_name"].strip()
@@ -4844,10 +4666,17 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         theme = form["theme"] if form["theme"] in THEMES else "vstanced"
         if form["theme"] not in THEMES:
             errors.append("Choose a theme.")
+        font = form["font"] if form["font"] in FONT_OPTIONS else "inter"
+        if form["font"] not in FONT_OPTIONS:
+            errors.append("Choose a valid font.")
         if errors:
             return (
                 render_template(
-                    "setup.html", form=form, errors=errors, selected_theme=theme
+                    "setup.html",
+                    form=form,
+                    errors=errors,
+                    selected_theme=theme,
+                    selected_font=font,
                 ),
                 400,
             )
@@ -4857,6 +4686,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "currency": currency,
             **tax_values,
             "theme": theme,
+            "font": font,
             "setup_complete": "1",
         }
         db = get_db()

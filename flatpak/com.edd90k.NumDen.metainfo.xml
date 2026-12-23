@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.1.7 adds a dashboard timeline chart showing turnover, expenses and left over across the selected period (daily for short ranges, monthly for longer ranges).</p>
+        <p>NumDen 0.1.8 adds a font selector with popular open-source fonts (Inter, Roboto, Open Sans, Lato, Montserrat and Poppins) next to the theme picker in setup and settings.</p>
       </description>
     </release>
   </releases>
