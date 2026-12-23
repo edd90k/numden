@@ -86,6 +86,31 @@
     </div>
   </dialog>
 
+  <script>
+    (function () {
+      try {
+        var raw = sessionStorage.getItem("numden:scroll-preserve");
+        if (!raw) return;
+        var saved = JSON.parse(raw);
+        if (
+          !saved ||
+          saved.path !== window.location.pathname ||
+          Date.now() - saved.at > 15000
+        ) {
+          sessionStorage.removeItem("numden:scroll-preserve");
+          return;
+        }
+        var y = Math.max(0, Number(saved.y) || 0);
+        var restore = function () {
+          window.scrollTo(0, y);
+        };
+        restore();
+        document.addEventListener("DOMContentLoaded", restore, { once: true });
+        window.addEventListener("load", restore, { once: true });
+        sessionStorage.removeItem("numden:scroll-preserve");
+      } catch (e) {}
+    })();
+  </script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

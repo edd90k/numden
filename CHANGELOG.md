@@ -2,6 +2,16 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.3 — 2026-12-23
+
+- Fixed jumpy page scrolling when actions reloaded the current page or
+  redirected to anchored sections (for example **Settings → Updates → Check
+  for updates now**, tax settings, backups, filters and recurring actions).
+- Removed global smooth scrolling and preserved/restored the scroll position
+  across same-page form submissions, so the page no longer jumps to the top
+  and animates back down.
+- Added a regression test for the scroll-preservation markup and scripts.
+
 ## 0.2.2 — 2026-12-23
 
 - Added a **Settings → Updates** panel with installed version, automatic check

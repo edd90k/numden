@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.2 adds an Updates panel in Settings with a manual Check for updates now action, a toggle to disable automatic update checks/reminders, and stronger Flatpak packaging validation and smoke testing in the release workflow.</p>
+        <p>NumDen 0.2.3 fixes jumpy scrolling when actions reload the page or jump to anchored settings sections, keeping the current scroll position across same-page form submissions.</p>
       </description>
     </release>
   </releases>

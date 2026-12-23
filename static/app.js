@@ -66,6 +66,26 @@
       : toggle.getAttribute("data-expanded-label");
   });
 
+  // Preserve the current scroll position across same-page form submissions
+  // (filters, tax settings, update check, backups, etc.). The server redirect
+  // reloads the page; base.html restores this value before first paint.
+  var SCROLL_KEY = "numden:scroll-preserve";
+  document.addEventListener("submit", function (event) {
+    if (event.defaultPrevented) return;
+    try {
+      sessionStorage.setItem(
+        SCROLL_KEY,
+        JSON.stringify({
+          path: window.location.pathname,
+          y: window.scrollY || document.documentElement.scrollTop || 0,
+          at: Date.now()
+        })
+      );
+    } catch (e) {
+      // sessionStorage may be unavailable; ignore and use normal navigation.
+    }
+  });
+
   // Submit filter/setting forms when a select with data-auto-submit changes.
   document.addEventListener("change", function (event) {
     var field = event.target.closest("[data-auto-submit]");

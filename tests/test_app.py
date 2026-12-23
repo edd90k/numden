@@ -3377,6 +3377,19 @@ class NumDenTestCase(unittest.TestCase):
         self.assertIn("Show all 12 orders", ledger)
         self.assertIn("Collapse to 10", ledger)
 
+    def test_scroll_position_preserved_on_same_page_form_submits(self):
+        root = Path(__file__).resolve().parent.parent
+        css = (root / "static" / "style.css").read_text(encoding="utf-8")
+        self.assertNotIn("scroll-behavior: smooth", css)
+        self.assertIn("scroll-behavior: auto", css)
+        js = (root / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("numden:scroll-preserve", js)
+        self.assertIn('addEventListener("submit"', js)
+        self.assertIn("window.scrollY", js)
+        base = (root / "templates" / "base.html").read_text(encoding="utf-8")
+        self.assertIn("numden:scroll-preserve", base)
+        self.assertIn("window.scrollTo(0, y)", base)
+
     def test_auto_backup_created_on_launch_when_data_changed(self):
         auto_dir = Path(self.tmp.name) / "auto-backup"
         first = create_app(data_dir=auto_dir, start_scheduler=False)
