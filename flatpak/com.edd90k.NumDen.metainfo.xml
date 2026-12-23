@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.3 fixes jumpy scrolling when actions reload the page or jump to anchored settings sections, keeping the current scroll position across same-page form submissions.</p>
+        <p>NumDen 0.2.4 fixes in-app Flatpak updates by launching the host installer from a host-valid working directory.</p>
       </description>
     </release>
   </releases>

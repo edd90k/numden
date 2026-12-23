@@ -138,6 +138,7 @@ class UpdaterTestCase(unittest.TestCase):
             self.assertIn("Restart NumDen", result["message"])
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0][-1], str(Path(tmp) / "updates" / "NumDen-0.3.0-x86_64.flatpak"))
+            self.assertEqual(run.call_args.kwargs.get("cwd"), "/")
 
     def test_download_rejects_bad_checksum(self):
         payload = b"tampered"

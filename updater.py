@@ -288,12 +288,16 @@ def download_and_install_update(
             ),
         }
 
+    # The Flatpak process normally runs from /app/share/numden, which does
+    # not exist on the host. flatpak-spawn forwards the caller's working
+    # directory to the portal, so use a host-valid cwd for the host install.
     result = subprocess.run(
         command,
         capture_output=True,
         text=True,
         timeout=timeout,
         check=False,
+        cwd="/",
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()

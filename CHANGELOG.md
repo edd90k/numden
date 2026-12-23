@@ -2,6 +2,13 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.4 — 2026-12-23
+
+- Fixed in-app Flatpak updates failing with `Failed to change to directory
+  "/app/share/numden"`: `flatpak-spawn` now runs the host install command
+  with a host-valid working directory (`/`) instead of the sandbox app path.
+- Added a regression test asserting the installer uses the host-safe cwd.
+
 ## 0.2.3 — 2026-12-23
 
 - Fixed jumpy page scrolling when actions reloaded the current page or
