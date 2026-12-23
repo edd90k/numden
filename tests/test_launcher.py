@@ -45,10 +45,17 @@ class DesktopLauncherTestCase(unittest.TestCase):
         self.assertTrue((root / "updater.py").is_file())
         build_script = (root / "build-flatpak.sh").read_text(encoding="utf-8")
         self.assertIn('cp ./*.py requirements.txt "$SHARE/"', build_script)
+        self.assertIn("Missing packaged Python module", build_script)
         manifest = (root / "flatpak" / "com.edd90k.NumDen.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn("install -m 644 ./*.py requirements.txt", manifest)
+        workflow = (root / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Missing packaged Python module", workflow)
+        self.assertIn("numden-smoke", workflow)
+        self.assertIn("/healthz", workflow)
 
     def test_runtime_file_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:

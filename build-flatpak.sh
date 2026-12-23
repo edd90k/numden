@@ -49,6 +49,12 @@ cp ./*.py requirements.txt "$SHARE/"
 cp -r templates static "$SHARE/"
 mkdir -p "${APPDIR}/files/share/doc/numden"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "${APPDIR}/files/share/doc/numden/"
+for module in ./*.py; do
+  if [ ! -f "${SHARE}/$(basename "$module")" ]; then
+    echo "Missing packaged Python module: $(basename "$module")" >&2
+    exit 1
+  fi
+done
 find "$SHARE" -type d -name '__pycache__' -prune -exec rm -rf {} +
 find "$SHARE" -type f -name '*.pyc' -delete
 

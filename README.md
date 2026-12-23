@@ -42,8 +42,10 @@ cloud service, telemetry or subscription.
 - **Tax pack** — export a ZIP containing a summary PDF, Excel workbook and
   copies of the period's invoices and receipts.
 - **Updates** — checks the GitHub releases API on startup and at most once a
-  day; when a newer version is available it offers an update pop-up and can
-  download, SHA-256 verify and install the Flatpak update from inside the app.
+  day, with a Settings box to check manually and to turn automatic checks /
+  reminders on or off; when a newer version is available it offers an update
+  pop-up and can download, SHA-256 verify and install the Flatpak update from
+  inside the app.
 - **Backups & restore** — manual and monthly-reminder backups, automatic safety
   backups, archive download/restore and selective data reset.
 - **Themes, fonts & currency** — six themes, six bundled open-source fonts
@@ -59,15 +61,16 @@ More sample screens (all with demo data):
 - [CSV import](docs/screenshots/csv-import.png)
 - [Add a payout](docs/screenshots/payout-form.png)
 - [Update dialog](docs/screenshots/update-dialog.png)
+- [Update settings](docs/screenshots/updates.png)
 
 ## Install
 
-1. Download **NumDen-0.2.1-x86_64.flatpak** (version in the filename) from the
+1. Download **NumDen-0.2.2-x86_64.flatpak** (version in the filename) from the
    [latest GitHub release](https://github.com/edd90k/numden/releases/latest).
 2. Install it:
 
    ```bash
-   flatpak install --user --reinstall --bundle NumDen-0.2.1-x86_64.flatpak
+   flatpak install --user --reinstall --bundle NumDen-0.2.2-x86_64.flatpak
    ```
 
 3. Launch **NumDen** from your app list, or run:
@@ -195,14 +198,20 @@ An equivalent `flatpak-builder` manifest is available at
 
 ### Automated releases
 
-Pushing a version tag such as `v0.1.5` runs
+Pushing a version tag such as `v0.2.2` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. run the test suite;
 2. build `dist/NumDen-<version>-x86_64.flatpak` on Ubuntu with the GNOME 50 runtime;
-3. verify the bundle by installing it and generate its SHA-256 checksum;
-4. publish a GitHub Release with generated notes and attach the versioned
+3. verify every root Python module is packaged and smoke-test the assembled
+   app's `/healthz` endpoint;
+4. verify the bundle by installing it and generate its SHA-256 checksum;
+5. publish a GitHub Release with generated notes and attach the versioned
    `NumDen-<version>-x86_64.flatpak` and `.sha256` as release assets.
+
+The build script and workflow fail if any root Python module is missing from
+the assembled Flatpak, and the workflow starts the assembled app and checks
+`/healthz` before publishing a release.
 
 The workflow also uploads the bundle and checksum as a workflow artifact.
 Release binaries are kept on GitHub Releases, not committed to git.
@@ -222,10 +231,17 @@ Restart NumDen to use the new version. If installation fails, the downloaded
 bundle is kept under `updates/` in the NumDen data folder with a fallback
 install command.
 
-The update checker can be disabled with the `DISABLE_UPDATE_CHECK=1`
-environment variable. `v0.2.0` is the first build with the in-app updater;
-older versions need one manual update to `0.2.0` before future updates can be
-applied from inside the app.
+**Settings → Updates** shows the installed version, last check time and latest
+release, with:
+
+- **Check for updates automatically** — disable this to stop the startup/daily
+  checks and pop-up reminders; manual checks remain available.
+- **Check for updates now** — runs an immediate check against GitHub and shows
+  the result or the update prompt.
+
+The update checker can also be disabled globally with
+`DISABLE_UPDATE_CHECK=1`. `v0.2.0` introduced the in-app updater; modern
+releases install future updates from inside the app.
 
 ## Tests
 
@@ -236,19 +252,19 @@ The suite uses synthetic/dummy data in temporary folders and does not touch
 python3 -m unittest discover -s tests -v
 ```
 
-All 69 tests should pass. They cover setup, totals, periods, font selection,
-Flatpak module packaging, UK tax-year boundaries, tax estimates, loss
-carry-forward, market profiles, custom tax calculations, profit & loss-only
-markets, disclaimers, update checking/caching/checksum/install flow,
-attachments, notes, settings, themes, backups/restores, CSV import and
-reconciliation, platform turnover totals, outstanding balances, Etsy duty
-exclusions, Shopify financial exports, manual payouts, data reset, CSRF
-protection and launcher helpers.
+All 71 tests should pass. They cover setup, totals, periods, font selection,
+Flatpak module packaging and build validation, UK tax-year boundaries, tax
+estimates, loss carry-forward, market profiles, custom tax calculations,
+profit & loss-only markets, disclaimers, update checking/caching/checksum/
+install flow, auto-update toggle and manual update checks, attachments, notes,
+settings, themes, backups/restores, CSV import and reconciliation, platform
+turnover totals, outstanding balances, Etsy duty exclusions, Shopify financial
+exports, manual payouts, data reset, CSRF protection and launcher helpers.
 
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.2.1`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+`0.2.2`). It appears in **Settings → About NumDen**, the footer, the Flatpak
 subject, the Flatpak filename and AppStream metainfo. Releases are tagged
 `vX.Y.Z`.
 

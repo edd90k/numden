@@ -64,6 +64,27 @@ jobs:
           ./build-flatpak.sh
           test -f "$ASSET"
           ls -lh "$ASSET"
+          for module in ./*.py; do
+            test -f ".flatpak-build/appdir/files/share/numden/$(basename "$module")" || {
+              echo "Missing packaged Python module: $(basename "$module")" >&2
+              exit 1
+            }
+          done
+          PYTHONPATH="$PWD/.flatpak-build/appdir/files/share/numden/site-packages" \
+            DISABLE_UPDATE_CHECK=1 python3 .flatpak-build/appdir/files/share/numden/desktop_launcher.py \
+            --server-only --data-dir "$RUNNER_TEMP/numden-smoke" --port 8796 \
+            > "$RUNNER_TEMP/numden-smoke.log" 2>&1 &
+          SMOKE_PID=$!
+          trap 'kill "$SMOKE_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8796/healthz >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:8796/healthz | grep -q '"status":"ok"'
+          kill "$SMOKE_PID" 2>/dev/null || true
+          trap - EXIT
 
       - name: Verify and checksum bundle
         run: |

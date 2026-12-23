@@ -2,6 +2,18 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.2 — 2026-12-23
+
+- Added a **Settings → Updates** panel with installed version, automatic check
+  status, last check, latest release, **Check for updates now** and an
+  **auto-update check/reminder** toggle.
+- Automatic update checks now honour the `auto_update_check` setting and can
+  be disabled while manual checks remain available.
+- Added stronger packaging validation in `build-flatpak.sh` and the release
+  workflow: all root Python modules must be present in the assembled bundle,
+  and the workflow smoke-starts the assembled app and checks `/healthz`.
+- Added tests for update preferences, manual checks and packaging validation.
+
 ## 0.2.1 — 2026-12-23
 
 - **Fixed 0.2.0 startup failure:** `updater.py` was missing from the Flatpak

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import threading
 import time
@@ -58,6 +59,23 @@ def write_update_state(data_dir: str | Path, state: dict) -> None:
     temp = path.with_name(path.name + ".tmp")
     temp.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
     os.replace(temp, path)
+
+
+def auto_update_enabled(data_dir: str | Path) -> bool:
+    """Read the auto_update_check setting; default on if unset/unreadable."""
+    try:
+        conn = sqlite3.connect(Path(data_dir) / "ledger.db", timeout=5)
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'auto_update_check'"
+            ).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return True
+    if not row:
+        return True
+    return str(row[0] or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def fetch_latest_release(timeout: float = 10.0) -> dict:
@@ -311,14 +329,15 @@ class UpdateChecker(threading.Thread):
 
     def run(self) -> None:
         while not self.stop_event.is_set():
-            try:
-                check_for_update(
-                    self.data_dir,
-                    self.current_version,
-                    interval_seconds=self.interval_seconds,
-                )
-            except Exception:
-                pass
+            if auto_update_enabled(self.data_dir):
+                try:
+                    check_for_update(
+                        self.data_dir,
+                        self.current_version,
+                        interval_seconds=self.interval_seconds,
+                    )
+                except Exception:
+                    pass
             if self.stop_event.wait(self.interval_seconds):
                 break
 

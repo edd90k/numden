@@ -64,6 +64,8 @@ from csv_import import (
 from tax_export import generate_tax_pack
 from updater import (
     UpdateChecker,
+    auto_update_enabled,
+    check_for_update,
     dismiss_update,
     download_and_install_update,
     read_update_state,
@@ -80,6 +82,7 @@ DEFAULT_SETTINGS = {
     "custom_tax_name": "Custom tax estimate",
     "theme": "vstanced",
     "font": "inter",
+    "auto_update_check": "1",
     "setup_complete": "0",
     "default_period": "last_30_days",
 }
@@ -4527,6 +4530,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             ).fetchall()
         }
         backups = list_backups(current_app.config["BACKUP_DIR"])
+        update_state = read_update_state(current_app.config["DATA_DIR"])
         return (
             render_template(
                 "settings.html",
@@ -4536,6 +4540,11 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 backup_keep=backup_keep_count(),
                 backup_interval_days=backup_interval_days(),
                 backup_check_minutes=max(1, backup_check_seconds() // 60),
+                update_state=update_state,
+                auto_update_check=(
+                    str(get_settings().get("auto_update_check", "1")).strip().lower()
+                    not in ("0", "false", "no", "off")
+                ),
             ),
             status,
         )
@@ -5326,6 +5335,73 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             current_app.logger.exception("In-app update failed")
             return jsonify({"ok": False, "error": str(exc)[:500]}), 500
 
+    @app.post("/api/update/check")
+    def update_check_now_api():
+        state = check_for_update(
+            current_app.config["DATA_DIR"], APP_VERSION, force=True
+        )
+        state["current_version"] = APP_VERSION
+        return jsonify(state)
+
+    @app.post("/settings/updates")
+    def save_update_settings():
+        target = safe_next_url(
+            request.form.get("next"), url_for("settings") + "#updates"
+        )
+        enabled = "1" if request.form.get("auto_update_check") else "0"
+        db = get_db()
+        db.execute(
+            """
+            INSERT INTO settings (key, value) VALUES ('auto_update_check', ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """,
+            (enabled,),
+        )
+        db.commit()
+        get_settings()["auto_update_check"] = enabled
+        if (
+            enabled == "1"
+            and current_app.config.get("UPDATE_CHECK_ALLOWED")
+            and "update_checker" not in current_app.extensions
+        ):
+            try:
+                interval = int(
+                    os.environ.get("UPDATE_CHECK_INTERVAL_SECONDS", str(24 * 60 * 60))
+                )
+            except ValueError:
+                interval = 24 * 60 * 60
+            checker = UpdateChecker(
+                Path(current_app.config["DATA_DIR"]),
+                APP_VERSION,
+                interval_seconds=interval,
+            )
+            checker.start()
+            current_app.extensions["update_checker"] = checker
+        flash("Update preferences saved.", "success")
+        return redirect(target)
+
+    @app.post("/settings/update-check")
+    def check_update_now():
+        target = safe_next_url(
+            request.form.get("next"), url_for("settings") + "#updates"
+        )
+        state = check_for_update(
+            current_app.config["DATA_DIR"], APP_VERSION, force=True
+        )
+        if state.get("last_error"):
+            flash(
+                f"Could not check for updates: {state['last_error']}", "error"
+            )
+        elif state.get("available"):
+            flash(
+                f"NumDen {state.get('latest_version')} is available. "
+                "Use the update prompt to install it.",
+                "success",
+            )
+        else:
+            flash(f"NumDen is up to date (v{APP_VERSION}).", "success")
+        return redirect(target)
+
     def _error_page(code: int, title: str, message: str):
         return (
             render_template("error.html", code=code, title=title, message=message),
@@ -5375,8 +5451,13 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         scheduler.start()
         app.extensions["backup_scheduler"] = scheduler
 
+    update_allowed = (
+        start_scheduler is not False
+        and os.environ.get("DISABLE_UPDATE_CHECK") != "1"
+    )
+    app.config["UPDATE_CHECK_ALLOWED"] = update_allowed
     update_checker = None
-    if start_scheduler is not False and os.environ.get("DISABLE_UPDATE_CHECK") != "1":
+    if update_allowed and auto_update_enabled(data_path):
         try:
             update_interval = int(
                 os.environ.get(

@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.1 fixes the Flatpak build so all Python modules (including the updater) are packaged, restoring startup after the 0.2.0 update feature.</p>
+        <p>NumDen 0.2.2 adds an Updates panel in Settings with a manual Check for updates now action, a toggle to disable automatic update checks/reminders, and stronger Flatpak packaging validation and smoke testing in the release workflow.</p>
       </description>
     </release>
   </releases>

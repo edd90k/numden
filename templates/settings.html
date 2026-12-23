@@ -189,6 +189,54 @@
     </div>
   </div>
 
+  <div class="panel" id="updates">
+    <p class="eyebrow">Updates</p>
+    <dl class="backup-facts">
+      <div>
+        <dt>Installed version</dt>
+        <dd><code>v{{ app_version }}</code></dd>
+      </div>
+      <div>
+        <dt>Automatic checks</dt>
+        <dd>{% if auto_update_check %}On — once a day{% else %}Off{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Last checked</dt>
+        <dd>{% if update_state.last_checked %}{{ update_state.last_checked | datetime_local }}{% else %}Not checked yet{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Latest release</dt>
+        <dd>
+          {% if update_state.latest_version %}
+            v{{ update_state.latest_version }}{% if update_state.available %} <span class="status-badge status-badge--ok">Update available</span>{% endif %}
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+    {% if update_state.last_error %}
+      <p class="hint neg">Last check error: {{ update_state.last_error }}</p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('save_update_settings') }}" class="update-pref-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('settings') }}#updates">
+      <label class="check-field" for="auto_update_check">
+        <input type="checkbox" id="auto_update_check" name="auto_update_check" value="1"{% if auto_update_check %} checked{% endif %}>
+        <span><b>Check for updates automatically</b><small>Check on startup and at most once every 24 hours. When off, you can still check manually below.</small></span>
+      </label>
+      <button class="btn btn--sm" type="submit">Save update preference</button>
+    </form>
+
+    <form method="post" action="{{ url_for('check_update_now') }}" class="update-check-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('settings') }}#updates">
+      <button class="btn btn--sm" type="submit">Check for updates now</button>
+    </form>
+    <p class="hint">Manual checks contact GitHub immediately. Auto checks only send the current version query to GitHub; no ledger data is sent.</p>
+  </div>
+
   <div class="panel" id="about">
     <p class="eyebrow">About NumDen</p>
     <dl class="backup-facts">
@@ -205,7 +253,7 @@
         <dd>Sole traders book</dd>
       </div>
     </dl>
-    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.2.0 → 0.2.1).</p>
+    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.2.1 → 0.2.2).</p>
     <form method="post" action="{{ url_for('open_data_folder') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings') }}#about">

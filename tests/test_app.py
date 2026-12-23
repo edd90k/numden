@@ -3209,6 +3209,93 @@ class NumDenTestCase(unittest.TestCase):
             "https://example.test/NumDen-9.9.9-x86_64.flatpak.sha256",
         )
 
+    def test_update_settings_toggle_and_manual_check(self):
+        token = self.csrf("/settings")
+        page = self.client.get("/settings").get_data(as_text=True)
+        self.assertIn("Check for updates now", page)
+        self.assertIn("Check for updates automatically", page)
+        self.assertIn("Automatic checks", page)
+
+        # Disable automatic checks.
+        response = self.post(
+            "/settings/updates",
+            {
+                "_csrf": token,
+                "next": "/settings#updates",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Update preferences saved", response.get_data(as_text=True))
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["auto_update_check"], "0")
+        page = self.client.get("/settings").get_data(as_text=True)
+        self.assertIn("Off", page)
+
+        # Re-enable automatic checks.
+        response = self.post(
+            "/settings/updates",
+            {
+                "_csrf": token,
+                "auto_update_check": "1",
+                "next": "/settings#updates",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        settings = {row["key"]: row["value"] for row in self.query("SELECT * FROM settings")}
+        self.assertEqual(settings["auto_update_check"], "1")
+
+        # Manual check: update available.
+        with mock.patch(
+            "app.check_for_update",
+            return_value={
+                "available": True,
+                "latest_version": "9.9.9",
+                "last_error": "",
+            },
+        ) as checker:
+            response = self.post(
+                "/settings/update-check",
+                {"_csrf": token, "next": "/settings#updates"},
+                follow_redirects=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("NumDen 9.9.9 is available", response.get_data(as_text=True))
+        checker.assert_called_once()
+
+        # Manual check: up to date.
+        with mock.patch(
+            "app.check_for_update",
+            return_value={
+                "available": False,
+                "latest_version": "0.2.1",
+                "last_error": "",
+            },
+        ):
+            response = self.post(
+                "/settings/update-check",
+                {"_csrf": token, "next": "/settings#updates"},
+                follow_redirects=True,
+            )
+        self.assertIn("NumDen is up to date", response.get_data(as_text=True))
+
+        # Manual check: network error.
+        with mock.patch(
+            "app.check_for_update",
+            return_value={
+                "available": False,
+                "latest_version": "",
+                "last_error": "offline",
+            },
+        ):
+            response = self.post(
+                "/settings/update-check",
+                {"_csrf": token, "next": "/settings#updates"},
+                follow_redirects=True,
+            )
+        self.assertIn("Could not check for updates: offline", response.get_data(as_text=True))
+
     def test_shipping_cost_csv_matches_existing_orders(self):
         token = self.csrf("/import/csv")
         self.create_order(

@@ -158,6 +158,26 @@ class UpdaterTestCase(unittest.TestCase):
             run.assert_not_called()
             self.assertFalse((Path(tmp) / "updates" / "NumDen-0.3.0-x86_64.flatpak").exists())
 
+    def test_auto_update_setting_read_from_database(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Missing DB or setting defaults to enabled.
+            self.assertTrue(updater.auto_update_enabled(tmp))
+            conn = sqlite3.connect(Path(tmp) / "ledger.db")
+            conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('auto_update_check', '0')"
+            )
+            conn.commit()
+            self.assertFalse(updater.auto_update_enabled(tmp))
+            conn.execute(
+                "UPDATE settings SET value = '1' WHERE key = 'auto_update_check'"
+            )
+            conn.commit()
+            conn.close()
+            self.assertTrue(updater.auto_update_enabled(tmp))
+
     def test_source_run_downloads_without_installing(self):
         payload = b"fake-flatpak-bundle"
         expected = hashlib.sha256(payload).hexdigest()
