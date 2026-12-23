@@ -2,6 +2,20 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.0 — 2026-12-23
+
+- Added automatic update checks against the latest GitHub release on startup
+  and at most once per day, rounded to a cached daily interval.
+- Added an in-app update pop-up showing the new version and release notes with
+  **Update now**, **View release** and **Later** actions; dismissed versions
+  stay suppressed until a newer release appears.
+- In-app Flatpak updates download the versioned bundle, verify its SHA-256
+  checksum, install it with `flatpak-spawn --host flatpak install --user
+  --reinstall --bundle`, and prompt for a restart.
+- Added `--talk-name=org.freedesktop.Flatpak` to Flatpak permissions for the
+  host install command.
+- Added updater API routes, tests and documentation.
+
 ## 0.1.9 — 2026-12-23
 
 - Flatpak bundles now include the app version in the filename:

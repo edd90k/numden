@@ -3148,6 +3148,67 @@ class NumDenTestCase(unittest.TestCase):
         self.assertEqual(row["fees_cents"], 140)
         self.assertEqual(len(self.query("SELECT * FROM orders")), 1)
 
+    def test_update_api_routes_and_dialog_markup(self):
+        from updater import read_update_state, write_update_state
+        from version import __version__
+
+        write_update_state(
+            self.data_dir,
+            {
+                "available": True,
+                "latest_version": "9.9.9",
+                "tag": "v9.9.9",
+                "name": "NumDen 9.9.9",
+                "body": "Dummy release notes",
+                "html_url": "https://github.com/edd90k/numden/releases/tag/v9.9.9",
+                "asset_name": "NumDen-9.9.9-x86_64.flatpak",
+                "asset_url": "https://example.test/NumDen-9.9.9-x86_64.flatpak",
+                "asset_size": 1234,
+                "sha256_url": "https://example.test/NumDen-9.9.9-x86_64.flatpak.sha256",
+                "last_checked": "2026-12-23T10:00:00+00:00",
+                "last_checked_epoch": 1,
+            },
+        )
+        token = self.csrf("/settings")
+        page = self.client.get("/settings").get_data(as_text=True)
+        self.assertIn('id="update-dialog"', page)
+        self.assertIn('name="csrf-token"', page)
+
+        response = self.client.get("/api/update")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertTrue(data["available"])
+        self.assertEqual(data["latest_version"], "9.9.9")
+        self.assertEqual(data["current_version"], __version__)
+
+        response = self.client.post(
+            "/api/update/dismiss",
+            json={"version": "9.9.9"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(read_update_state(self.data_dir)["dismissed_version"], "9.9.9")
+
+        with mock.patch(
+            "app.download_and_install_update",
+            return_value={
+                "ok": True,
+                "installed": True,
+                "message": "Update installed. Restart NumDen to use the new version.",
+            },
+        ) as installer:
+            response = self.client.post(
+                "/api/update/install", headers={"X-CSRF-Token": token}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["installed"])
+        installer.assert_called_once_with(
+            self.data_dir.resolve(),
+            "https://example.test/NumDen-9.9.9-x86_64.flatpak",
+            "NumDen-9.9.9-x86_64.flatpak",
+            "https://example.test/NumDen-9.9.9-x86_64.flatpak.sha256",
+        )
+
     def test_shipping_cost_csv_matches_existing_orders(self):
         token = self.csrf("/import/csv")
         self.create_order(

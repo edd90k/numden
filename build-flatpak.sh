@@ -96,6 +96,7 @@ flatpak build-finish \
   --socket=fallback-x11 \
   --share=ipc \
   --device=dri \
+  --talk-name=org.freedesktop.Flatpak \
   "$APPDIR"
 
 echo "Exporting repository and bundle…"

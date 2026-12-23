@@ -136,6 +136,164 @@
   });
   syncTaxProfileFields();
 
+  // Daily GitHub release check + in-app update dialog.
+  (function () {
+    var dialog = document.getElementById("update-dialog");
+    if (!dialog) return;
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrf = csrfMeta ? csrfMeta.getAttribute("content") : "";
+    var installBtn = document.getElementById("update-install-btn");
+    var laterBtn = document.getElementById("update-later-btn");
+    var releaseLink = document.getElementById("update-release-link");
+    var statusEl = document.getElementById("update-status");
+    var notesEl = document.getElementById("update-notes");
+    var updateInfo = null;
+    var pollAttempts = 0;
+
+    function openDialog() {
+      if (typeof dialog.showModal === "function") {
+        if (!dialog.open) dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+    }
+    function closeDialog() {
+      if (typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+    }
+    function populate(data) {
+      var currentEl = document.getElementById("update-current-version");
+      var latestEl = document.getElementById("update-latest-version");
+      if (currentEl) currentEl.textContent = data.current_version || "";
+      if (latestEl) latestEl.textContent = data.latest_version || "";
+      if (releaseLink) {
+        releaseLink.href = data.html_url || "https://github.com/edd90k/numden/releases";
+      }
+      if (notesEl) {
+        if (data.body) {
+          notesEl.textContent = data.body;
+          notesEl.hidden = false;
+        } else {
+          notesEl.textContent = "";
+          notesEl.hidden = true;
+        }
+      }
+      if (installBtn) {
+        installBtn.disabled = !data.asset_url;
+        if (!data.asset_url) {
+          installBtn.title = "No Flatpak asset was found on this release.";
+        } else {
+          installBtn.title = "";
+        }
+      }
+      if (statusEl) statusEl.textContent = "";
+    }
+    function shouldShow(data) {
+      return Boolean(
+        data &&
+        data.available &&
+        data.latest_version &&
+        data.dismissed_version !== data.latest_version
+      );
+    }
+    function checkForUpdate() {
+      fetch("/api/update", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      })
+        .then(function (response) {
+          return response.json();
+        })
+        .then(function (data) {
+          updateInfo = data;
+          populate(data);
+          if (shouldShow(data)) {
+            openDialog();
+            return;
+          }
+          if (!data.last_checked && data.checking && pollAttempts < 6) {
+            pollAttempts += 1;
+            window.setTimeout(checkForUpdate, 1500);
+          }
+        })
+        .catch(function () {});
+    }
+
+    if (installBtn) {
+      installBtn.addEventListener("click", function () {
+        if (!updateInfo || !updateInfo.asset_url) return;
+        installBtn.disabled = true;
+        laterBtn.disabled = true;
+        if (statusEl) {
+          statusEl.textContent = "Downloading, verifying and installing the update…";
+        }
+        fetch("/api/update/install", {
+          method: "POST",
+          headers: {
+            "X-CSRF-Token": csrf,
+            Accept: "application/json",
+          },
+        })
+          .then(function (response) {
+            return response.json().then(function (data) {
+              return { ok: response.ok, data: data };
+            });
+          })
+          .then(function (result) {
+            var payload = result.data || {};
+            if (!result.ok || !payload.ok) {
+              if (statusEl) {
+                statusEl.textContent =
+                  payload.error || "Could not install the update.";
+              }
+              installBtn.disabled = false;
+              laterBtn.disabled = false;
+              return;
+            }
+            if (statusEl) statusEl.textContent = payload.message || "Update ready.";
+            if (payload.installed) {
+              installBtn.textContent = "Installed";
+              installBtn.disabled = true;
+              laterBtn.textContent = "Close";
+            } else {
+              installBtn.disabled = false;
+            }
+            laterBtn.disabled = false;
+          })
+          .catch(function () {
+            if (statusEl) {
+              statusEl.textContent = "Could not contact the local update service.";
+            }
+            installBtn.disabled = false;
+            laterBtn.disabled = false;
+          });
+      });
+    }
+    if (laterBtn) {
+      laterBtn.addEventListener("click", function () {
+        if (updateInfo && updateInfo.latest_version) {
+          fetch("/api/update/dismiss", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrf,
+            },
+            body: JSON.stringify({ version: updateInfo.latest_version }),
+          }).catch(function () {});
+        }
+        closeDialog();
+      });
+    }
+    dialog.addEventListener("cancel", function (event) {
+      event.preventDefault();
+      if (laterBtn) laterBtn.click();
+    });
+    checkForUpdate();
+  })();
+
   // Live order calculator on the order form.
   var card = document.querySelector("[data-order-calc]");
   if (!card) return;

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="{{ '#f6efe4' if settings.theme in ['cozy_latte', 'cozy_sage'] else '#0a0a0b' }}">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}NumDen{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -69,6 +70,21 @@
       {% endif %}
     </div>
   </footer>
+
+  <dialog class="update-dialog" id="update-dialog" aria-labelledby="update-dialog-title">
+    <div class="update-dialog__body">
+      <p class="eyebrow">Update available</p>
+      <h2 id="update-dialog-title">NumDen <span id="update-latest-version"></span> is available</h2>
+      <p class="hint">You are running NumDen <span id="update-current-version"></span>. Updating downloads the latest Flatpak release from GitHub, checks its SHA-256 checksum and installs it for your user.</p>
+      <div class="update-dialog__notes" id="update-notes" hidden></div>
+      <p class="hint update-dialog__status" id="update-status" role="status" aria-live="polite"></p>
+      <div class="update-dialog__actions">
+        <button class="btn btn--accent" type="button" id="update-install-btn">Update now</button>
+        <a class="btn" id="update-release-link" href="https://github.com/edd90k/numden/releases" target="_blank" rel="noopener">View release</a>
+        <button class="btn" type="button" id="update-later-btn">Later</button>
+      </div>
+    </div>
+  </dialog>
 
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>

@@ -9,6 +9,9 @@ finish-args:
   - --socket=fallback-x11
   - --share=ipc
   - --device=dri
+  # Allows the in-app updater to run `flatpak-spawn --host flatpak install`
+  # for the downloaded, checksum-verified release bundle.
+  - --talk-name=org.freedesktop.Flatpak
 build-options:
   # Python dependencies are installed with pip during the build. The canonical
   # no-SDK build used by CI and local releases is ./build-flatpak.sh.

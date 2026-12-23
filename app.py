@@ -31,6 +31,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -61,6 +62,12 @@ from csv_import import (
 )
 
 from tax_export import generate_tax_pack
+from updater import (
+    UpdateChecker,
+    dismiss_update,
+    download_and_install_update,
+    read_update_state,
+)
 from version import __version__ as APP_VERSION
 
 DEFAULT_SETTINGS = {
@@ -5278,6 +5285,47 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         get_db().execute("SELECT 1").fetchone()
         return {"status": "ok"}
 
+    # -- updates ------------------------------------------------------------
+
+    @app.get("/api/update")
+    def update_status():
+        data_dir = Path(current_app.config["DATA_DIR"])
+        state = read_update_state(data_dir)
+        if not state:
+            state = {"available": False, "checking": True}
+        state["current_version"] = APP_VERSION
+        return jsonify(state)
+
+    @app.post("/api/update/dismiss")
+    def update_dismiss():
+        payload = request.get_json(silent=True) or {}
+        version = str(
+            payload.get("version") or request.form.get("version") or ""
+        ).strip()[:60]
+        dismiss_update(current_app.config["DATA_DIR"], version)
+        return jsonify({"ok": True})
+
+    @app.post("/api/update/install")
+    def update_install():
+        data_dir = Path(current_app.config["DATA_DIR"])
+        state = read_update_state(data_dir)
+        if not state.get("available") or not state.get("asset_url"):
+            return (
+                jsonify({"ok": False, "error": "No update is available to install."}),
+                400,
+            )
+        try:
+            result = download_and_install_update(
+                data_dir,
+                state.get("asset_url", ""),
+                state.get("asset_name", ""),
+                state.get("sha256_url", ""),
+            )
+            return jsonify(result)
+        except Exception as exc:
+            current_app.logger.exception("In-app update failed")
+            return jsonify({"ok": False, "error": str(exc)[:500]}), 500
+
     def _error_page(code: int, title: str, message: str):
         return (
             render_template("error.html", code=code, title=title, message=message),
@@ -5326,6 +5374,23 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         scheduler = BackupScheduler(app)
         scheduler.start()
         app.extensions["backup_scheduler"] = scheduler
+
+    update_checker = None
+    if start_scheduler is not False and os.environ.get("DISABLE_UPDATE_CHECK") != "1":
+        try:
+            update_interval = int(
+                os.environ.get(
+                    "UPDATE_CHECK_INTERVAL_SECONDS",
+                    str(24 * 60 * 60),
+                )
+            )
+        except ValueError:
+            update_interval = 24 * 60 * 60
+        update_checker = UpdateChecker(
+            data_path, APP_VERSION, interval_seconds=update_interval
+        )
+        update_checker.start()
+        app.extensions["update_checker"] = update_checker
 
     return app
 
