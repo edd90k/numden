@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the NumDen Flatpak desktop edition: dist/NumDen-x86_64.flatpak
+# Build the NumDen Flatpak desktop edition: dist/NumDen-<version>-x86_64.flatpak
 #
 # This assembles the app directory directly and uses flatpak build-finish /
 # build-export / build-bundle, so it does not require flatpak-builder or the
@@ -16,7 +16,6 @@ APPDIR="${WORK}/appdir"
 REPO="${WORK}/repo"
 DIST="${ROOT}/dist"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
-OUT="${DIST}/NumDen-x86_64.flatpak"
 
 cd "$ROOT"
 
@@ -26,6 +25,7 @@ if [ -z "$VERSION" ]; then
   echo "Could not read version from version.py" >&2
   exit 1
 fi
+OUT="${DIST}/NumDen-${VERSION}-x86_64.flatpak"
 
 echo "Checking runtime ${RUNTIME_REF}…"
 if ! flatpak info "${RUNTIME_REF}" >/dev/null 2>&1; then

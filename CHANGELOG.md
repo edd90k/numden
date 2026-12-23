@@ -2,6 +2,14 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.1.9 — 2026-12-23
+
+- Flatpak bundles now include the app version in the filename:
+  `NumDen-<version>-x86_64.flatpak` (for example
+  `NumDen-0.1.9-x86_64.flatpak`).
+- Release workflow builds, verifies, checksums, uploads and attaches the
+  versioned bundle and `.sha256` file automatically.
+
 ## 0.1.8 — 2026-12-23
 
 - Added a live **font selector** next to the theme picker in first-run setup

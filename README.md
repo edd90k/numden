@@ -58,12 +58,12 @@ More sample screens (all with demo data):
 
 ## Install
 
-1. Download **NumDen-x86_64.flatpak** from the
+1. Download **NumDen-0.1.9-x86_64.flatpak** (version in the filename) from the
    [latest GitHub release](https://github.com/edd90k/numden/releases/latest).
 2. Install it:
 
    ```bash
-   flatpak install --user --reinstall --bundle NumDen-x86_64.flatpak
+   flatpak install --user --reinstall --bundle NumDen-0.1.9-x86_64.flatpak
    ```
 
 3. Launch **NumDen** from your app list, or run:
@@ -182,7 +182,7 @@ The canonical build script assembles the app and runs Flatpak's
 ./build-flatpak.sh
 ```
 
-Output: `dist/NumDen-x86_64.flatpak` (version read from `version.py`).
+Output: `dist/NumDen-<version>-x86_64.flatpak` (version read from `version.py`).
 
 Requirements: Linux x86_64 with `flatpak`, the
 `org.gnome.Platform//50` runtime, Python 3 with pip and access to PyPI.
@@ -195,10 +195,10 @@ Pushing a version tag such as `v0.1.5` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. run the test suite;
-2. build `dist/NumDen-x86_64.flatpak` on Ubuntu with the GNOME 50 runtime;
+2. build `dist/NumDen-<version>-x86_64.flatpak` on Ubuntu with the GNOME 50 runtime;
 3. verify the bundle by installing it and generate its SHA-256 checksum;
-4. publish a GitHub Release with generated notes and attach
-   `NumDen-x86_64.flatpak` and `NumDen-x86_64.flatpak.sha256` as release assets.
+4. publish a GitHub Release with generated notes and attach the versioned
+   `NumDen-<version>-x86_64.flatpak` and `.sha256` as release assets.
 
 The workflow also uploads the bundle and checksum as a workflow artifact.
 Release binaries are kept on GitHub Releases, not committed to git.
@@ -223,8 +223,9 @@ helpers.
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.1.8`). It appears in **Settings → About NumDen**, the footer, the Flatpak
-subject and AppStream metainfo. Releases are tagged `vX.Y.Z`.
+`0.1.9`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+subject, the Flatpak filename and AppStream metainfo. Releases are tagged
+`vX.Y.Z`.
 
 ## Project layout
 
@@ -236,7 +237,7 @@ numden/
 ├── tax_export.py           tax pack PDF, Excel workbook, invoices and ZIP
 ├── desktop_launcher.py     local server + native-window launcher
 ├── version.py              app version
-├── build-flatpak.sh        build dist/NumDen-x86_64.flatpak
+├── build-flatpak.sh        build dist/NumDen-<version>-x86_64.flatpak
 ├── .github/workflows/      release workflow
 ├── flatpak/                desktop entry, metainfo, icon and Flatpak manifest
 ├── templates/              Jinja templates

@@ -58,25 +58,31 @@ jobs:
 
       - name: Build Flatpak bundle
         run: |
+          VERSION="$(python3 -c 'from version import __version__; print(__version__)')"
+          ASSET="dist/NumDen-${VERSION}-x86_64.flatpak"
           chmod +x build-flatpak.sh
           ./build-flatpak.sh
-          ls -lh dist/NumDen-x86_64.flatpak
+          test -f "$ASSET"
+          ls -lh "$ASSET"
 
       - name: Verify and checksum bundle
         run: |
-          flatpak install -y --user --reinstall --bundle dist/NumDen-x86_64.flatpak
+          VERSION="$(python3 -c 'from version import __version__; print(__version__)')"
+          ASSET="dist/NumDen-${VERSION}-x86_64.flatpak"
+          flatpak install -y --user --reinstall --bundle "$ASSET"
           flatpak info --user com.edd90k.NumDen
           cd dist
-          sha256sum NumDen-x86_64.flatpak > NumDen-x86_64.flatpak.sha256
-          cat NumDen-x86_64.flatpak.sha256
+          NAME="NumDen-${VERSION}-x86_64.flatpak"
+          sha256sum "$NAME" > "${NAME}.sha256"
+          cat "${NAME}.sha256"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
           name: NumDen-${{ github.ref_name }}-flatpak
           path: |
-            dist/NumDen-x86_64.flatpak
-            dist/NumDen-x86_64.flatpak.sha256
+            dist/NumDen-*-x86_64.flatpak
+            dist/NumDen-*-x86_64.flatpak.sha256
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -86,15 +92,13 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          VERSION="$(python3 -c 'from version import __version__; print(__version__)')"
+          ASSET="dist/NumDen-${VERSION}-x86_64.flatpak"
+          SHA="${ASSET}.sha256"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" \
-              dist/NumDen-x86_64.flatpak \
-              dist/NumDen-x86_64.flatpak.sha256 \
-              --clobber
+            gh release upload "${TAG}" "$ASSET" "$SHA" --clobber
           else
-            gh release create "${TAG}" \
-              dist/NumDen-x86_64.flatpak \
-              dist/NumDen-x86_64.flatpak.sha256 \
+            gh release create "${TAG}" "$ASSET" "$SHA" \
               --title "NumDen ${TAG#v}" \
               --generate-notes \
               --verify-tag
