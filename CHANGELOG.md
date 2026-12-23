@@ -2,6 +2,14 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.1 — 2026-12-23
+
+- **Fixed 0.2.0 startup failure:** `updater.py` was missing from the Flatpak
+  bundle because the build copied an explicit module list.
+- `build-flatpak.sh` and the `flatpak-builder` manifest now copy all root
+  Python modules (`./*.py`), preventing new modules from being omitted.
+- Added a packaging test asserting all Python modules are included.
+
 ## 0.2.0 — 2026-12-23
 
 - Added automatic update checks against the latest GitHub release on startup

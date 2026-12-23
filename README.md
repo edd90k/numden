@@ -62,12 +62,12 @@ More sample screens (all with demo data):
 
 ## Install
 
-1. Download **NumDen-0.2.0-x86_64.flatpak** (version in the filename) from the
+1. Download **NumDen-0.2.1-x86_64.flatpak** (version in the filename) from the
    [latest GitHub release](https://github.com/edd90k/numden/releases/latest).
 2. Install it:
 
    ```bash
-   flatpak install --user --reinstall --bundle NumDen-0.2.0-x86_64.flatpak
+   flatpak install --user --reinstall --bundle NumDen-0.2.1-x86_64.flatpak
    ```
 
 3. Launch **NumDen** from your app list, or run:
@@ -236,18 +236,19 @@ The suite uses synthetic/dummy data in temporary folders and does not touch
 python3 -m unittest discover -s tests -v
 ```
 
-All 68 tests should pass. They cover setup, totals, periods, font selection,
-UK tax-year boundaries, tax estimates, loss carry-forward, market profiles,
-custom tax calculations, profit & loss-only markets, disclaimers, update
-checking/caching/checksum/install flow, attachments, notes, settings, themes,
-backups/restores, CSV import and reconciliation, platform turnover totals,
-outstanding balances, Etsy duty exclusions, Shopify financial exports, manual
-payouts, data reset, CSRF protection and launcher helpers.
+All 69 tests should pass. They cover setup, totals, periods, font selection,
+Flatpak module packaging, UK tax-year boundaries, tax estimates, loss
+carry-forward, market profiles, custom tax calculations, profit & loss-only
+markets, disclaimers, update checking/caching/checksum/install flow,
+attachments, notes, settings, themes, backups/restores, CSV import and
+reconciliation, platform turnover totals, outstanding balances, Etsy duty
+exclusions, Shopify financial exports, manual payouts, data reset, CSRF
+protection and launcher helpers.
 
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.2.0`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+`0.2.1`). It appears in **Settings → About NumDen**, the footer, the Flatpak
 subject, the Flatpak filename and AppStream metainfo. Releases are tagged
 `vX.Y.Z`.
 

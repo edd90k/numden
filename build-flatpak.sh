@@ -45,7 +45,7 @@ mkdir -p \
 
 echo "Copying NumDen ${VERSION} files…"
 SHARE="${APPDIR}/files/share/numden"
-cp app.py backup.py wsgi.py desktop_launcher.py tax_export.py version.py csv_import.py requirements.txt "$SHARE/"
+cp ./*.py requirements.txt "$SHARE/"
 cp -r templates static "$SHARE/"
 mkdir -p "${APPDIR}/files/share/doc/numden"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "${APPDIR}/files/share/doc/numden/"

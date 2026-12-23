@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.0 adds automatic update checks: on startup and once a day it compares against the latest GitHub release, offers a pop-up when a newer version is available, and can download, checksum-verify and install the Flatpak update in-app.</p>
+        <p>NumDen 0.2.1 fixes the Flatpak build so all Python modules (including the updater) are packaged, restoring startup after the 0.2.0 update feature.</p>
       </description>
     </release>
   </releases>

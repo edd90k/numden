@@ -40,6 +40,16 @@ class DesktopLauncherTestCase(unittest.TestCase):
         finally:
             busy.close()
 
+    def test_flatpak_build_includes_all_python_modules(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertTrue((root / "updater.py").is_file())
+        build_script = (root / "build-flatpak.sh").read_text(encoding="utf-8")
+        self.assertIn('cp ./*.py requirements.txt "$SHARE/"', build_script)
+        manifest = (root / "flatpak" / "com.edd90k.NumDen.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("install -m 644 ./*.py requirements.txt", manifest)
+
     def test_runtime_file_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)

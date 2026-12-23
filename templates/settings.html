@@ -205,7 +205,7 @@
         <dd>Sole traders book</dd>
       </div>
     </dl>
-    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.1.9 → 0.2.0).</p>
+    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.2.0 → 0.2.1).</p>
     <form method="post" action="{{ url_for('open_data_folder') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings') }}#about">
