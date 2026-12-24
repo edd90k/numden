@@ -1,7 +1,7 @@
 # NumDen AI Handover — Master Context
 
-**Audit date:** 2026-12-24  
-**Audited commit:** `f3f598b` (`v0.2.5`)  
+**Last updated:** 2026-12-24 (after release `0.2.6`)  
+**Initial audit base:** `f3f598b` (`v0.2.4` tree labelled `0.2.5` during audit)  
 **Primary language:** Python 3.12  
 **Primary UI:** Flask + Jinja2 + vanilla JavaScript  
 **Packaging:** Flatpak (`org.gnome.Platform//50`)
@@ -75,7 +75,8 @@ numden/
 │   ├── test_updater.py     # Updater tests
 │   ├── test_launcher.py    # Launcher/packaging tests
 │   ├── test_audit_calculations.py
-│   └── test_audit_fixes.py
+│   ├── test_audit_fixes.py
+│   └── test_audit_remaining_fixes.py
 ├── flatpak/                # Desktop entry, metainfo, icon, manifest
 ├── docs/ai-handover/       # This handover
 └── dist/                   # Built Flatpak bundles
@@ -169,7 +170,8 @@ Important columns:
 1. `check_for_update()` queries GitHub.
 2. The UI offers the latest release.
 3. `download_and_install_update()` downloads the Flatpak bundle.
-4. SHA-256 is checked **only if a checksum URL exists**.
+4. A SHA-256 checksum URL is required; architecture and asset/download size
+   are validated before installation.
 5. Installation uses `flatpak-spawn --host flatpak install`.
 
 ---
@@ -193,8 +195,8 @@ These functions must not be changed casually:
 - `tax_export._build_sheets`
 - `backup.create_backup`
 
-If any of these change, run the full suite and review the relevant expected
-defect tests.
+If any of these change, run the full suite and review the audit regression
+tests in `tests/test_audit_fixes.py` and `tests/test_audit_remaining_fixes.py`.
 
 ---
 
@@ -212,6 +214,7 @@ python -m unittest tests.test_updater
 python -m unittest tests.test_launcher
 python -m unittest tests.test_audit_calculations
 python -m unittest tests.test_audit_fixes
+python -m unittest tests.test_audit_remaining_fixes
 
 # Syntax check
 python -m compileall -q .
@@ -233,23 +236,22 @@ dist/NumDen-<version>-x86_64.flatpak
 
 ## 8. Known limitations
 
-1. **Single-currency assumption.** Payment rows store a currency string, but
-   all totals ignore it. Mixing GBP and USD is not supported.
-2. **UK tax is a simplified estimate.** The personal allowance taper above
-   £100,000 is not implemented.
-3. **Historic tax years use current rates.** Year selection does not switch
-   rate sets.
-4. **Payment-derived fees affect profit but payment-only years are not
-   discovered for loss carry-forward.**
-5. **Backup is not a perfect DB+uploads transaction.**
-6. **Restore is not atomic.**
-7. **Missing release checksums are currently accepted.**
-8. **Custom export dates silently fall back to the current year when
-   invalid.**
-9. **A custom currency containing `"` can break XLSX XML.**
-10. **Pending Etsy payouts are misinterpreted as inferred selling fees.**
+1. **Single-currency assumption.** New mismatched-currency payment rows are
+   rejected, but legacy mixed rows are summed with a warning and no conversion.
+2. **Historic tax years use current rate sets.**
+3. **Payment fees can double-count manually logged platform expenses.**
+4. **Backup/restore locking is in-process.** A hard crash during restore can
+   leave a recovery directory; the safety archive remains available.
+5. **Custom annual allowance is applied to custom/all-time ranges.**
+6. **Low-severity parser/display issues remain:** malformed letters in
+   `parse_money`, non-payment parentheses, and the UK 0% taxable-profit label.
+7. **Updater checksum text is not bound to the asset filename.**
+8. **Etsy adjusted-field and overlap handling is verified with synthetic
+   fixtures only.**
 
-See `KNOWN_ISSUES.md` for severity and evidence.
+The `0.2.5` and `0.2.6` fixes resolved the higher-impact audited defects.
+See `KNOWN_ISSUES.md` for the full remaining list, resolved register, and
+evidence.
 
 ---
 
@@ -263,5 +265,6 @@ See `KNOWN_ISSUES.md` for severity and evidence.
 6. Do not weaken CSRF or security headers.
 7. Do not change the SQLite schema without a migration path.
 8. Do not push a release without running the full suite.
-9. Do not remove the known-defect tests unless their defects are fixed.
-10. Do not assume a “passing” expected-failure test means the defect is gone.
+9. Do not remove audit regression tests; keep fixed defects covered.
+10. Do not add mixed-currency conversion or change tax semantics without an
+    explicit product decision and independent tests.

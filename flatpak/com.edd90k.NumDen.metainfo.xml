@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.5 fixes audited calculation, CSV import, backup, launcher and updater defects, and adds an AI handover under docs/ai-handover.</p>
+        <p>NumDen 0.2.6 strengthens payment reconciliation and mixed-currency handling, validates backup archives with rollback-safe restores, follows the selected market profile for tax-year periods, and validates update bundle architecture and size.</p>
       </description>
     </release>
   </releases>

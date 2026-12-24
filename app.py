@@ -46,6 +46,7 @@ from backup import (
     backup_interval_days,
     backup_keep_count,
     create_backup,
+    data_lock,
     latest_backup,
     list_backups,
     maybe_backup,
@@ -751,10 +752,14 @@ def month_bounds(year: int, month: int) -> tuple[date, date]:
 
 
 def resolve_period(
-    args, today: date | None = None, default_key: str = "last_30_days"
+    args,
+    today: date | None = None,
+    default_key: str = "last_30_days",
+    profile_key: str = "uk",
 ) -> dict:
     """Work out the reporting period from query arguments."""
     today = today or date.today()
+    profile_key = normalize_tax_profile(profile_key)
     if default_key not in DEFAULT_PERIOD_KEYS:
         default_key = "last_30_days"
     key = (args.get("period") or default_key).strip().lower()
@@ -797,9 +802,13 @@ def resolve_period(
         start, end = date(today.year, 1, 1), date(today.year, 12, 31)
         label = "This year"
     elif key == "tax_year":
-        year_start = current_tax_year_start(today)
-        start, end = uk_tax_year_bounds(year_start)
-        label = f"UK tax year {tax_year_label(year_start)}"
+        info = tax_profile_info(profile_key)
+        year_start = tax_profile_current_year_start(profile_key, today)
+        start, end = tax_profile_year_bounds(profile_key, year_start)
+        if info["year_mode"] == "uk":
+            label = f"UK tax year {tax_year_label(year_start)}"
+        else:
+            label = f"{info['short_label']} {tax_profile_year_label(profile_key, year_start)}"
     elif key == "all":
         start, end = None, None
         label = "All time"
@@ -823,6 +832,7 @@ def resolve_period(
     return {
         "key": key,
         "label": label,
+        "profile_key": profile_key,
         "start": start,
         "end": end,
         "from_str": start.isoformat() if start else "",
@@ -1695,6 +1705,13 @@ def build_tax_export_data(
         "Expense categories: Materials, Equipment, Packaging, Platform + Shipping, Marketing, Other.",
         TAX_RESPONSIBILITY_NOTE,
     ]
+    if summary.get("payment_mixed_currencies"):
+        notes.insert(
+            2,
+            "Warning: payment rows use multiple currencies ("
+            + ", ".join(summary.get("payment_currencies", []))
+            + "); totals add them together without conversion.",
+        )
     return {
         "business_name": shop_settings.get("business_name", "My shop"),
         "currency": currency,
@@ -1828,8 +1845,17 @@ def compute_payment_summary(
         fees_by_platform[platform] = max(0, effective_fees + other_fees)
 
     payment_net = sum(int(row.get("net_cents") or 0) for row in non_payouts)
+    payment_currencies = sorted(
+        {
+            str(row.get("currency") or "").strip().upper()
+            for row in rows
+            if str(row.get("currency") or "").strip()
+        }
+    )
     return {
         "payment_count": len(rows),
+        "payment_currencies": payment_currencies,
+        "payment_mixed_currencies": len(payment_currencies) > 1,
         "payment_turnover": sum(int(row.get("amount_cents") or 0) for row in non_payouts),
         "payment_fees": sum(int(row.get("fee_cents") or 0) for row in non_payouts),
         "payment_net": payment_net,
@@ -2086,36 +2112,37 @@ def save_uploads(
 ) -> list[Path]:
     saved: list[Path] = []
     now = utc_now_iso()
-    try:
-        for item in validated:
-            stored_name = f"{uuid.uuid4().hex}{item['ext']}"
-            path = upload_dir / stored_name
-            with open(path, "xb") as handle:
-                handle.write(item["data"])
-            saved.append(path)
-            db.execute(
-                """
-                INSERT INTO attachments
-                    (entity_type, entity_id, filename, stored_name, mime, size, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    entity_type,
-                    entity_id,
-                    item["filename"],
-                    stored_name,
-                    item["mime"],
-                    item["size"],
-                    now,
-                ),
-            )
-    except Exception:
-        for path in saved:
-            try:
-                path.unlink()
-            except OSError:
-                pass
-        raise
+    with data_lock():
+        try:
+            for item in validated:
+                stored_name = f"{uuid.uuid4().hex}{item['ext']}"
+                path = upload_dir / stored_name
+                with open(path, "xb") as handle:
+                    handle.write(item["data"])
+                saved.append(path)
+                db.execute(
+                    """
+                    INSERT INTO attachments
+                        (entity_type, entity_id, filename, stored_name, mime, size, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        entity_type,
+                        entity_id,
+                        item["filename"],
+                        stored_name,
+                        item["mime"],
+                        item["size"],
+                        now,
+                    ),
+                )
+        except Exception:
+            for path in saved:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            raise
     return saved
 
 
@@ -2123,12 +2150,13 @@ def delete_upload_file(upload_dir: Path, stored_name: str) -> None:
     # Stored names are generated, but guard against anything path-like anyway.
     if not stored_name or Path(stored_name).name != stored_name:
         return
-    try:
-        (upload_dir / stored_name).unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        current_app.logger.warning("Could not remove upload %s", stored_name)
+    with data_lock():
+        try:
+            (upload_dir / stored_name).unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            current_app.logger.warning("Could not remove upload %s", stored_name)
 
 
 def list_attachments_for(
@@ -2581,11 +2609,16 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
 
     @app.before_request
     def before_request():
+        profile_key = "uk"
         try:
-            default_period = get_settings().get("default_period", "last_30_days")
+            request_settings = get_settings()
+            default_period = request_settings.get("default_period", "last_30_days")
+            profile_key = normalize_tax_profile(request_settings.get("tax_profile"))
         except Exception:
             default_period = "last_30_days"
-        g.period = resolve_period(request.args, default_key=default_period)
+        g.period = resolve_period(
+            request.args, default_key=default_period, profile_key=profile_key
+        )
         if request.endpoint not in ("setup", "static", "healthz"):
             if get_settings().get("setup_complete") != "1":
                 return redirect(url_for("setup"))
@@ -2662,7 +2695,15 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
 
     @app.context_processor
     def inject_globals():
-        period = getattr(g, "period", None) or resolve_period(request.args)
+        try:
+            fallback_profile = normalize_tax_profile(
+                get_settings().get("tax_profile")
+            )
+        except Exception:
+            fallback_profile = "uk"
+        period = getattr(g, "period", None) or resolve_period(
+            request.args, profile_key=fallback_profile
+        )
 
         def purl(endpoint: str, **kwargs) -> str:
             params = dict(period["query"])
@@ -2726,7 +2767,16 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             "tax_rate_options": TAX_RATE_OPTIONS,
             "tax_profile_options": TAX_PROFILE_OPTIONS,
             "tax_responsibility_note": TAX_RESPONSIBILITY_NOTE,
-            "period_options": PERIOD_OPTIONS,
+            "period_options": [
+                (
+                    key,
+                    "Tax year"
+                    if key == "tax_year"
+                    and normalize_tax_profile(shop_settings.get("tax_profile")) != "uk"
+                    else label,
+                )
+                for key, label in PERIOD_OPTIONS
+            ],
             "order_statuses": ORDER_STATUSES,
             "payment_kinds": PAYMENT_KINDS,
             "themes": THEMES,
@@ -2802,7 +2852,11 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         kind = (args.get("type") or "all").strip().lower()
         if kind not in ("all", "orders", "expenses", "payments"):
             kind = "all"
-        period = resolve_period(args, default_key="all")
+        period = resolve_period(
+            args,
+            default_key="all",
+            profile_key=normalize_tax_profile(get_settings().get("tax_profile")),
+        )
         platform = (args.get("platform") or "").strip()[:60]
         status = (args.get("status") or "").strip().lower()
         if status not in ORDER_STATUSES:
@@ -4448,6 +4502,32 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 )
             for row in ready_by_kind["payments"]:
                 item = row["data"]
+                update_payment_id = int(row.get("update_payment_id") or 0)
+                if update_payment_id:
+                    db.execute(
+                        """
+                        UPDATE payments
+                           SET payment_date = ?, platform = ?, kind = ?, reference = ?,
+                               description = ?, amount_cents = ?, fee_cents = ?,
+                               net_cents = ?, currency = ?, status = ?, fingerprint = ?
+                         WHERE id = ?
+                        """,
+                        (
+                            item["payment_date"],
+                            item["platform"],
+                            item["kind"],
+                            item.get("reference", ""),
+                            item.get("description", ""),
+                            int(item.get("amount_cents", 0)),
+                            int(item.get("fee_cents", 0)),
+                            int(item.get("net_cents", 0)),
+                            item.get("currency", ""),
+                            item.get("status", ""),
+                            row.get("fingerprint", ""),
+                            update_payment_id,
+                        ),
+                    )
+                    continue
                 db.execute(
                     """
                     INSERT INTO payments
@@ -4944,53 +5024,104 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
         db_path = Path(config["DB_PATH"])
         token = uuid.uuid4().hex
         work_dir = data_dir / f".import-{token}"
+        rollback_dir = data_dir / f".restore-rollback-{token}"
         safety_archive = None
+        preserve_rollback = False
         try:
             extract_import_archive(archive_path, work_dir)
-
-            # Keep the current ledger as a normal archive before replacing it.
-            restore_keep = max(2, backup_keep_count())
-            safety_archive = create_backup(
-                db_path, upload_dir, backup_dir, keep=restore_keep
-            )
 
             db = g.get("db")
             if db is not None:
                 db.close()
                 g.pop("db", None)
-            for suffix in ("-wal", "-shm"):
+
+            with data_lock():
+                # Keep the current ledger as a normal archive before replacing it.
+                restore_keep = max(2, backup_keep_count())
+                safety_archive = create_backup(
+                    db_path, upload_dir, backup_dir, keep=restore_keep
+                )
+                rollback_dir.mkdir(parents=True, exist_ok=False)
+                moved_live: list[tuple[Path, Path]] = []
+                moved_new: list[Path] = []
                 try:
-                    Path(str(db_path) + suffix).unlink()
-                except FileNotFoundError:
-                    pass
-            os.replace(work_dir / "ledger.db", db_path)
-            if upload_dir.exists():
-                shutil.rmtree(upload_dir)
-            os.replace(work_dir / "uploads", upload_dir)
-            upload_dir.mkdir(parents=True, exist_ok=True)
-            g.pop("settings", None)
-            g.pop("categories", None)
+                    for suffix in ("", "-wal", "-shm"):
+                        live_file = Path(str(db_path) + suffix)
+                        if not live_file.exists():
+                            continue
+                        saved_file = rollback_dir / live_file.name
+                        os.replace(live_file, saved_file)
+                        moved_live.append((live_file, saved_file))
+                    if upload_dir.exists():
+                        saved_uploads = rollback_dir / "uploads"
+                        os.replace(upload_dir, saved_uploads)
+                        moved_live.append((upload_dir, saved_uploads))
+                    os.replace(work_dir / "ledger.db", db_path)
+                    moved_new.append(db_path)
+                    os.replace(work_dir / "uploads", upload_dir)
+                    moved_new.append(upload_dir)
+                except Exception:
+                    for path in moved_new:
+                        try:
+                            if path.is_dir():
+                                shutil.rmtree(path, ignore_errors=True)
+                            else:
+                                path.unlink(missing_ok=True)
+                        except OSError:
+                            current_app.logger.exception(
+                                "Could not remove partially restored data %s", path
+                            )
+                    restore_failed = False
+                    for original_path, saved_path in reversed(moved_live):
+                        try:
+                            if saved_path.exists():
+                                os.replace(saved_path, original_path)
+                        except OSError:
+                            restore_failed = True
+                            current_app.logger.exception(
+                                "Could not move %s back to %s",
+                                saved_path,
+                                original_path,
+                            )
+                    preserve_rollback = restore_failed
+                    if not restore_failed:
+                        shutil.rmtree(rollback_dir, ignore_errors=True)
+                    raise
+                g.pop("settings", None)
+                g.pop("categories", None)
 
-            conn = sqlite3.connect(str(db_path))
             try:
-                counts = {}
-                for table in ("orders", "expenses", "payments", "notes", "attachments"):
-                    try:
-                        counts[table] = conn.execute(
-                            f"SELECT COUNT(*) FROM {table}"
-                        ).fetchone()[0]
-                    except sqlite3.OperationalError:
-                        counts[table] = 0
-            finally:
-                conn.close()
+                conn = sqlite3.connect(str(db_path))
+                try:
+                    counts = {}
+                    for table in ("orders", "expenses", "payments", "notes", "attachments"):
+                        try:
+                            counts[table] = conn.execute(
+                                f"SELECT COUNT(*) FROM {table}"
+                            ).fetchone()[0]
+                        except sqlite3.OperationalError:
+                            counts[table] = 0
+                finally:
+                    conn.close()
+            except sqlite3.DatabaseError:
+                current_app.logger.exception("Could not read restored database counts")
+                counts = {table: 0 for table in ("orders", "expenses", "payments", "notes", "attachments")}
 
-            imported_archive = create_backup(
-                db_path, upload_dir, backup_dir, keep=restore_keep
-            )
+            imported_archive = None
+            try:
+                imported_archive = create_backup(
+                    db_path, upload_dir, backup_dir, keep=restore_keep
+                )
+            except Exception:
+                current_app.logger.exception("Could not save post-restore archive")
             extra = (
                 f" Saved {imported_archive.name}; previous data kept as {safety_archive.name}."
-                if safety_archive is not None
+                if imported_archive is not None and safety_archive is not None
                 else f" Saved {imported_archive.name}."
+                if imported_archive is not None
+                else f" Previous data kept as {safety_archive.name}."
+                if safety_archive is not None
+                else ""
             )
             flash(
                 f"{verb} {original}: {counts['orders']} orders, {counts['expenses']} expenses, "
@@ -5004,15 +5135,21 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             return redirect(fallback)
         except Exception:
             current_app.logger.exception("Backup restore failed")
-            suffix = (
-                f" Your previous data is still in {safety_archive.name}."
-                if safety_archive is not None
-                else ""
-            )
+            if preserve_rollback:
+                suffix = (
+                    f" The previous data could not be fully rolled back and remains in "
+                    f"{rollback_dir.name} inside the data folder."
+                )
+            elif safety_archive is not None:
+                suffix = f" Your previous data is still in {safety_archive.name}."
+            else:
+                suffix = ""
             flash(f"That backup could not be {verb.lower()}.{suffix}", "error")
             return redirect(fallback)
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
+            if not preserve_rollback:
+                shutil.rmtree(rollback_dir, ignore_errors=True)
 
     @app.post("/restore-backup")
     def restore_backup_upload():
@@ -5394,6 +5531,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 state.get("asset_url", ""),
                 state.get("asset_name", ""),
                 state.get("sha256_url", ""),
+                expected_size=state.get("asset_size") or None,
             )
             return jsonify(result)
         except Exception as exc:
@@ -5627,6 +5765,8 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
     work_dir = Path(work_dir)
     max_total = 512 * 1024 * 1024
     max_members = 5000
+    manifest_bytes: bytes | None = None
+    upload_names_for_validation: list[str] = []
 
     def validate_upload_name(filename: str, seen: set[str]) -> None:
         if (
@@ -5636,6 +5776,29 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
             or filename in seen
         ):
             raise ValueError("That backup contains an unsafe upload name.")
+
+    def parse_manifest(raw: bytes | None) -> dict | None:
+        if raw is None:
+            return None
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError("That backup has an invalid manifest.json.") from exc
+        if not isinstance(data, dict):
+            raise ValueError("That backup has an invalid manifest.json.")
+        return data
+
+    def validate_manifest_files(manifest: dict | None, upload_names: list[str]) -> None:
+        if not manifest:
+            return
+        files = manifest.get("files")
+        if files is not None:
+            if not isinstance(files, list) or sorted(
+                str(name) for name in files
+            ) != sorted(upload_names):
+                raise ValueError(
+                    "That backup's manifest does not match the uploaded files it contains."
+                )
 
     if zipfile.is_zipfile(archive_path):
         try:
@@ -5688,6 +5851,7 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
                             if name.startswith(root + "/")
                         ]
             db_info = None
+            manifest_info = None
             upload_infos: list[tuple[zipfile.ZipInfo, str]] = []
             seen_uploads: set[str] = set()
             total_size = 0
@@ -5705,7 +5869,9 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
                         raise ValueError("That backup contains more than one database.")
                     db_info = info
                 elif name == "manifest.json":
-                    continue
+                    if manifest_info is not None:
+                        raise ValueError("That backup contains more than one manifest.")
+                    manifest_info = info
                 elif len(parts) == 2 and parts[0] == "uploads":
                     filename = parts[1]
                     validate_upload_name(filename, seen_uploads)
@@ -5715,6 +5881,13 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
                     raise ValueError(f"That backup contains an unexpected file: {name}")
             if db_info is None:
                 raise ValueError("That archive does not contain a NumDen database (ledger.db).")
+            if manifest_info is not None:
+                manifest_bytes = zf.read(manifest_info)
+            manifest_data = parse_manifest(manifest_bytes)
+            upload_names_for_validation = [
+                filename for _info, filename in upload_infos
+            ]
+            validate_manifest_files(manifest_data, upload_names_for_validation)
             work_dir.mkdir(parents=True, exist_ok=False)
             db_path = work_dir / "ledger.db"
             with zf.open(db_info) as source, open(db_path, "wb") as target:
@@ -5737,6 +5910,7 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
             if len(members) > max_members:
                 raise ValueError("That backup contains too many files.")
             db_member = None
+            manifest_member = None
             upload_members: list[tuple[tarfile.TarInfo, str]] = []
             seen_uploads: set[str] = set()
             total_size = 0
@@ -5761,7 +5935,9 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
                         raise ValueError("That backup contains more than one database.")
                     db_member = member
                 elif name == "manifest.json":
-                    continue
+                    if manifest_member is not None:
+                        raise ValueError("That backup contains more than one manifest.")
+                    manifest_member = member
                 elif len(parts) == 2 and parts[0] == "uploads":
                     filename = parts[1]
                     validate_upload_name(filename, seen_uploads)
@@ -5772,6 +5948,17 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
 
             if db_member is None:
                 raise ValueError("That archive does not contain a NumDen database (ledger.db).")
+            if manifest_member is not None:
+                manifest_source = tar.extractfile(manifest_member)
+                if manifest_source is None:
+                    raise ValueError("Could not read the manifest from that backup.")
+                with manifest_source:
+                    manifest_bytes = manifest_source.read()
+            manifest_data = parse_manifest(manifest_bytes)
+            upload_names_for_validation = [
+                filename for _member, filename in upload_members
+            ]
+            validate_manifest_files(manifest_data, upload_names_for_validation)
 
             work_dir.mkdir(parents=True, exist_ok=False)
             db_path = work_dir / "ledger.db"
@@ -5806,6 +5993,36 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
             required = {"orders", "expenses", "notes", "attachments", "settings"}
             if not required.issubset(tables):
                 raise ValueError("That database is not a NumDen backup.")
+            manifest = parse_manifest(manifest_bytes)
+            manifest_counts = (
+                manifest.get("counts") if isinstance(manifest, dict) else None
+            )
+            if isinstance(manifest_counts, dict):
+                for table in ("orders", "expenses", "notes", "attachments", "payments"):
+                    if table not in manifest_counts:
+                        continue
+                    try:
+                        expected_count = int(manifest_counts[table])
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("That backup has invalid manifest counts.") from exc
+                    actual_count = (
+                        conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                        if table in tables
+                        else 0
+                    )
+                    if actual_count != expected_count:
+                        raise ValueError(
+                            "That backup's manifest counts do not match its database."
+                        )
+            missing_attachment_files = [
+                row[0]
+                for row in conn.execute("SELECT stored_name FROM attachments").fetchall()
+                if row[0] not in set(upload_names_for_validation)
+            ]
+            if missing_attachment_files:
+                raise ValueError(
+                    "That backup is missing one or more attachment files listed in its database."
+                )
             _prepare_database(conn)
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             conn.commit()

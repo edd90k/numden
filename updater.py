@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import sqlite3
 import subprocess
@@ -19,6 +20,35 @@ REPOSITORY = "edd90k/numden"
 RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 DEFAULT_CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 STATE_FILENAME = "update_state.json"
+MAX_UPDATE_BYTES = 1024 * 1024 * 1024
+
+
+def current_architecture() -> str:
+    machine = platform.machine().strip().lower()
+    return {
+        "amd64": "x86_64",
+        "x64": "x86_64",
+        "arm64": "aarch64",
+    }.get(machine, machine)
+
+
+def validate_update_asset_name(asset_name: str) -> str:
+    safe_name = Path(str(asset_name or "NumDen-update.flatpak")).name
+    if not safe_name.endswith(".flatpak"):
+        safe_name += ".flatpak"
+    arch = current_architecture()
+    tokens = set(re.findall(r"[a-z0-9_]+", safe_name.lower()))
+    known_arches = {"x86_64", "amd64", "aarch64", "arm64", "armv7", "i686"}
+    found = tokens & known_arches
+    if not found:
+        raise ValueError(
+            f"Update asset {safe_name!r} does not declare a supported architecture."
+        )
+    if not ({arch, *({"amd64", "x86_64"} if arch == "x86_64" else set()), *({"arm64", "aarch64"} if arch == "aarch64" else set())} & found):
+        raise ValueError(
+            f"Update asset {safe_name!r} does not match this machine's architecture ({arch})."
+        )
+    return safe_name
 
 
 def version_tuple(value: str | None) -> tuple[int, ...]:
@@ -197,12 +227,22 @@ def _download_file(url: str, destination: Path, timeout: float = 60.0) -> None:
         url, headers={"User-Agent": "NumDen-updater"}
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
+    total = 0
     with urllib.request.urlopen(request, timeout=timeout) as response:
+        try:
+            declared = int(response.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            declared = 0
+        if declared > MAX_UPDATE_BYTES:
+            raise ValueError("The update download is larger than the allowed limit.")
         with open(destination, "wb") as handle:
             while True:
                 chunk = response.read(64 * 1024)
                 if not chunk:
                     break
+                total += len(chunk)
+                if total > MAX_UPDATE_BYTES:
+                    raise ValueError("The update download is larger than the allowed limit.")
                 handle.write(chunk)
 
 
@@ -228,6 +268,7 @@ def download_and_install_update(
     asset_name: str,
     sha256_url: str = "",
     *,
+    expected_size: int | None = None,
     install_command: list[str] | None = None,
     timeout: float = 180.0,
 ) -> dict:
@@ -236,9 +277,13 @@ def download_and_install_update(
         raise ValueError("No update download URL is available.")
     if not sha256_url:
         raise ValueError("No SHA-256 checksum URL was provided for the update.")
-    safe_name = Path(str(asset_name or "NumDen-update.flatpak")).name
-    if not safe_name.endswith(".flatpak"):
-        safe_name += ".flatpak"
+    safe_name = validate_update_asset_name(asset_name)
+    if expected_size is not None and int(expected_size) > 0:
+        expected_size = int(expected_size)
+        if expected_size > MAX_UPDATE_BYTES:
+            raise ValueError("The update asset is larger than the allowed limit.")
+    else:
+        expected_size = None
     updates_dir = Path(data_dir) / "updates"
     updates_dir.mkdir(parents=True, exist_ok=True)
     target = updates_dir / safe_name
@@ -247,6 +292,13 @@ def download_and_install_update(
     expected_sha = fetch_sha256(sha256_url) if sha256_url else ""
     try:
         _download_file(asset_url, temp)
+        actual_size = temp.stat().st_size
+        if actual_size > MAX_UPDATE_BYTES:
+            raise ValueError("The update download is larger than the allowed limit.")
+        if expected_size is not None and actual_size != expected_size:
+            raise ValueError(
+                "Downloaded update size did not match the release asset size and was not installed."
+            )
         digest = hashlib.sha256()
         with open(temp, "rb") as handle:
             for chunk in iter(lambda: handle.read(64 * 1024), b""):

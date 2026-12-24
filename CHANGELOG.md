@@ -2,6 +2,30 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.6 — 2026-12-24
+
+- Deduplicated overlapping Etsy Direct Checkout and monthly statement sales by
+  platform and order reference.
+- Re-importing a payout with a new status now updates the existing payout row
+  instead of creating a duplicate, and manual payouts match imported CSV
+  deposits by platform, date and net amount.
+- Rejected new payment rows in a different currency from the ledger and added
+  a visible mixed-currency warning for legacy mixed data in the dashboard and
+  tax-pack notes.
+- Read Etsy Payments Sales adjusted gross, adjusted fee, adjusted net and
+  refund columns when present.
+- Coordinated backup snapshots with upload file writes and deletes using a
+  shared data lock, and validated backup manifest files/counts and attachment
+  presence before restore.
+- Made restore rollback-safe: live database and uploads are moved aside, and
+  restored automatically if the staged swap fails.
+- Made tax-year dashboard and ledger periods follow the selected market/tax
+  profile instead of always using UK tax-year bounds.
+- Validated updater bundle architecture, release asset size and download size
+  before installation.
+- Added regression tests for these reconciliation, backup/restore, profile and
+  updater changes; suite now runs 100 tests with no expected failures.
+
 ## 0.2.5 — 2026-12-24
 
 - Fixed the pending Etsy payout defect that treated undeposited sales as

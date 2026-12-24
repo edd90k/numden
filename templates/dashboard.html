@@ -11,7 +11,7 @@
       <a class="pill{% if period.key == 'last_month' %} is-active{% endif %}" href="{{ url_for('dashboard', period='last_month') }}"{% if period.key == 'last_month' %} aria-current="true"{% endif %}>Last month</a>
       <a class="pill{% if period.key == 'last_30_days' %} is-active{% endif %}" href="{{ url_for('dashboard', period='last_30_days') }}"{% if period.key == 'last_30_days' %} aria-current="true"{% endif %}>Last 30 days</a>
       <a class="pill{% if period.key == 'this_year' %} is-active{% endif %}" href="{{ url_for('dashboard', period='this_year') }}"{% if period.key == 'this_year' %} aria-current="true"{% endif %}>This year</a>
-      <a class="pill{% if period.key == 'tax_year' %} is-active{% endif %}" href="{{ url_for('dashboard', period='tax_year') }}"{% if period.key == 'tax_year' %} aria-current="true"{% endif %}>UK tax year</a>
+      <a class="pill{% if period.key == 'tax_year' %} is-active{% endif %}" href="{{ url_for('dashboard', period='tax_year') }}"{% if period.key == 'tax_year' %} aria-current="true"{% endif %}>{{ 'UK tax year' if period.profile_key == 'uk' else 'Tax year' }}</a>
       <a class="pill{% if period.key == 'all' %} is-active{% endif %}" href="{{ url_for('dashboard', period='all') }}"{% if period.key == 'all' %} aria-current="true"{% endif %}>All time</a>
     </div>
     <form class="period-custom" method="get" action="{{ url_for('dashboard') }}">
@@ -109,6 +109,11 @@
         <a class="btn btn--sm" href="{{ purl('ledger', type='payments') }}">Payment ledger</a>
       </div>
     </div>
+    {% if summary.payment_mixed_currencies %}
+      <div class="alert alert--warn" role="note">
+        <strong>Mixed currencies:</strong> payment rows use {{ summary.payment_currencies | join(', ') }}. Totals add them together without conversion — check these figures before relying on them.
+      </div>
+    {% endif %}
     <div class="payments-grid">
       <div><span>Order payment turnover</span><b>{{ summary.payment_turnover | money }}</b></div>
       <div><span>Order payment fees</span><b>{% if summary.payment_export_fees %}-{{ summary.payment_export_fees | money }}{% else %}{{ 0 | money }}{% endif %}</b></div>

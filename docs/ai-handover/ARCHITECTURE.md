@@ -132,7 +132,8 @@ Important functions:
 
 | Function | Responsibility |
 |---|---|
-| `create_backup()` | Create one archive |
+| `create_backup()` | Create one archive under the backup lock and shared data lock |
+| `data_lock()` | Coordinate snapshot/restore with upload file writes and deletes |
 | `maybe_backup()` | Create backup only if due |
 | `backup_due()` | Check reminder interval |
 | `list_backups()` | List archives newest-first |
@@ -149,7 +150,7 @@ Important functions:
 | Function | Responsibility |
 |---|---|
 | `check_for_update()` | Query GitHub and cache state |
-| `download_and_install_update()` | Download, checksum, install |
+| `download_and_install_update()` | Download, validate checksum/architecture/size, install |
 | `UpdateChecker` | Daily background checker |
 
 State is stored in:
@@ -250,8 +251,10 @@ POST /backup-now
 
 POST /restore-backup
   -> extract_import_archive()
-  -> validate SQLite
-  -> swap live database/uploads
+  -> validate manifest, SQLite integrity, counts and attachment files
+  -> create safety archive
+  -> move live database/uploads to rollback directory and swap staged data
+  -> roll back live data automatically if the swap fails
   -> create post-restore backup
 ```
 
@@ -331,28 +334,44 @@ Strengths:
 - Backup download/restore routes validate archive names and prefixes.
 - Tax-pack attachment copying stays within the resolved upload root.
 
-Weaknesses documented in `KNOWN_ISSUES.md`:
+Current controls:
 
-- Nested ZIP size is checked only after copying to disk.
-- Missing updater checksums are accepted.
-- Custom currency values are not XML-escaped.
-- Same-period tax exports are not synchronized.
-- Local symlink following during backup is possible.
+- Nested ZIP size is checked before copying.
+- Updater requires a checksum URL, validates architecture tokens and asset /
+  download size, and uses host-safe `cwd="/"`.
+- Custom currency values are XML-escaped.
+- Same-period tax exports are serialized with an export lock.
+- Backup skips upload symlinks and validates manifest counts/files on restore.
+- Restore has staged rollback and retains a safety archive.
+
+Remaining concerns documented in `KNOWN_ISSUES.md`:
+
+- Updater checksum text is not bound to the asset filename when multiple
+  entries exist.
+- Archive size checks rely on declared member metadata.
+- Mixed-currency legacy data is warned about rather than converted.
 
 ---
 
 ## 8. Concurrency model
 
-- Gunicorn runs with four worker threads.
+- Gunicorn runs with four worker threads in one process.
 - SQLite connections are request-scoped.
-- A launcher lock prevents two instances sharing one data directory.
-- Backup creation uses a file lock, but does not lock the live SQLite database
-  against concurrent requests.
-- Restore and tax export are not transactional.
+- A launcher lock prevents two launchers sharing one data directory.
+- Backup/restore use a shared in-process `data_lock` also taken by upload file
+  writes and deletes, preventing the DB-snapshot vs upload-copy race inside the
+  server process.
+- SQLite's backup API gives a consistent database snapshot while requests run.
+- Tax-pack generation uses an export lock.
+- Restore swaps staged database/uploads with a rollback directory and restores
+  live data on a failed swap.
 
-This means multiple browser tabs or simultaneous requests can mutate the same
-SQLite database. Normal SQLite locking prevents corruption, but backup/restore
-snapshots may not be perfectly consistent.
+Remaining concurrency caveats:
+
+- `data_lock` is process-local; a second OS process is not blocked by it.
+- A hard crash/power loss during the multi-file restore swap can leave a
+  `.restore-rollback-*` directory; recovery is via that directory or the
+  safety archive.
 
 ---
 

@@ -16,10 +16,25 @@ import tarfile
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
 ARCHIVE_PREFIX = "numden-"
+_DATA_LOCK = threading.RLock()
+
+
+@contextmanager
+def data_lock():
+    """Coordinate snapshotting with upload-file writes and deletes.
+
+    Backup and restore hold this lock while copying or replacing the database
+    and uploads directory. The app's upload helpers also take it around file
+    creation and deletion, so a backup cannot capture an attachment row whose
+    file is deleted halfway through the snapshot.
+    """
+    with _DATA_LOCK:
+        yield
 # Backups created by the previous SolBook app name remain restorable/downloadable.
 LEGACY_ARCHIVE_PREFIXES = ("solbook-",)
 
@@ -114,7 +129,8 @@ def create_backup(
     with open(lock_path, "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
-            return _create_backup_locked(db_path, upload_dir, backup_dir, keep)
+            with data_lock():
+                return _create_backup_locked(db_path, upload_dir, backup_dir, keep)
         finally:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 

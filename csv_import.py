@@ -1066,8 +1066,26 @@ def _parse_etsy_sales(
         headers, ("fees", "fee", "processing fees", "amount fees", "card processing fees")
     )
     net_col = _find(
-        headers, ("net amount", "net", "amount net", "posted net", "adjusted net")
+        headers, ("net amount", "net", "amount net", "posted net")
     )
+    adjusted_gross_col = _find(
+        headers,
+        ("adjusted gross", "adjusted gross amount", "adjusted amount", "adjusted order total"),
+    )
+    adjusted_fee_col = _find(
+        headers,
+        (
+            "adjusted fees",
+            "adjusted fee",
+            "adjusted processing fees",
+            "adjusted card processing fees",
+            "adjusted fees and taxes",
+        ),
+    )
+    adjusted_net_col = _find(
+        headers, ("adjusted net", "adjusted net amount")
+    )
+    refund_col = _find(headers, ("refund amount", "refund", "refunds"))
     order_col = _find(headers, ("order id", "order number", "reference", "receipt id"))
     payment_col = _find(headers, ("payment id", "transaction id", "receipt id"))
     currency_col = _find(headers, ("currency",))
@@ -1082,6 +1100,7 @@ def _parse_etsy_sales(
             data["payment_date"] = parse_import_date(_cell(raw, date_col)).isoformat()
         except ValueError as exc:
             errors.append(str(exc))
+        adjusted_used = False
         try:
             amount_cents = parse_payment_money(_cell(raw, gross_col))
             fee_cents = (
@@ -1093,9 +1112,35 @@ def _parse_etsy_sales(
                 net_cents = parse_payment_money(_cell(raw, net_col))
             else:
                 net_cents = amount_cents + fee_cents
+            # Etsy's adjusted columns reflect completed refunds and any fee
+            # credits. Prefer them when the export supplies non-blank values.
+            if adjusted_gross_col and not _is_blank_money(_cell(raw, adjusted_gross_col)):
+                amount_cents = parse_payment_money(_cell(raw, adjusted_gross_col))
+                adjusted_used = True
+            if adjusted_fee_col and not _is_blank_money(_cell(raw, adjusted_fee_col)):
+                fee_cents = -abs(parse_payment_money(_cell(raw, adjusted_fee_col)))
+                adjusted_used = True
+            if adjusted_net_col and not _is_blank_money(_cell(raw, adjusted_net_col)):
+                net_cents = parse_payment_money(_cell(raw, adjusted_net_col))
+                adjusted_used = True
+            elif adjusted_used and not (
+                net_col and not _is_blank_money(_cell(raw, net_col))
+            ):
+                net_cents = amount_cents + fee_cents
         except ValueError as exc:
             errors.append(str(exc))
             amount_cents = fee_cents = net_cents = 0
+        if adjusted_used:
+            warnings.append("Used Etsy adjusted gross, fee and net values.")
+        elif refund_col and not _is_blank_money(_cell(raw, refund_col)):
+            try:
+                if parse_payment_money(_cell(raw, refund_col)) != 0:
+                    warnings.append(
+                        "Etsy refund amount was present without adjusted columns; "
+                        "check this sale or import the adjusted sales export."
+                    )
+            except ValueError:
+                warnings.append("Etsy refund amount could not be read; check this sale.")
         reference = _cell(raw, order_col) or _cell(raw, payment_col)
         data["amount_cents"] = amount_cents
         data["fee_cents"] = fee_cents
@@ -1510,6 +1555,36 @@ def payment_fingerprint(payment: dict, occurrence: int = 1) -> str:
     return hashlib.sha256(f"{base}|occ={occurrence}".encode("utf-8")).hexdigest()[:40]
 
 
+def _payment_text(value) -> str:
+    return re.sub(r"\s+", " ", str(value or "").strip()).casefold()
+
+
+def payment_identity_keys(payment: dict) -> set[tuple]:
+    """Stable keys for matching the same payment across export formats.
+
+    The full fingerprint intentionally includes description, status and
+    signed fee/net values, so it cannot recognise an Etsy sale that appears
+    in both a Direct Checkout and a monthly statement export, or a payout
+    whose status changes from pending to completed. These narrower keys do.
+    """
+    platform = _payment_text(payment.get("platform"))
+    if not platform:
+        return set()
+    kind = _payment_text(payment.get("kind"))
+    if kind not in PAYMENT_KINDS:
+        kind = payment_kind_from_text(payment.get("kind"))
+    reference = _payment_text(payment.get("reference"))
+    keys: set[tuple] = set()
+    if kind == "sale" and reference:
+        keys.add(("sale", platform, reference))
+    elif kind == "payout" and reference:
+        date_value = _payment_text(payment.get("payment_date") or payment.get("date"))
+        net = int(payment.get("net_cents") or 0)
+        if date_value:
+            keys.add(("payout", platform, reference, date_value, net))
+    return keys
+
+
 def mark_shipping_matches(
     parsed: dict,
     existing_orders: list[dict] | None = None,
@@ -1736,12 +1811,37 @@ def mark_duplicates(
     """Annotate parsed rows as ok / duplicate / error and add counts."""
     counts = {"total": len(parsed["rows"]), "ok": 0, "duplicate": 0, "error": 0}
     if parsed["kind"] == "payments":
+        existing_rows = [dict(row) for row in (existing_payments or [])]
         existing_fps = {
             row.get("fingerprint")
-            for row in (existing_payments or [])
+            for row in existing_rows
             if row.get("fingerprint")
         }
+        existing_identity: dict[tuple, dict] = {}
+        manual_payouts: dict[tuple, dict] = {}
+        existing_currencies = {
+            _payment_text(row.get("currency")).upper()
+            for row in existing_rows
+            if _payment_text(row.get("currency"))
+        }
+        allowed_currencies = set(existing_currencies)
+        for item in existing_rows:
+            for key in payment_identity_keys(item):
+                existing_identity.setdefault(key, item)
+            if (
+                (_payment_text(item.get("kind")) or payment_kind_from_text(item.get("kind")))
+                == "payout"
+                and not item.get("fingerprint")
+            ):
+                date_value = _payment_text(
+                    item.get("payment_date") or item.get("date")
+                )
+                platform = _payment_text(item.get("platform"))
+                net = int(item.get("net_cents") or 0)
+                if platform and date_value:
+                    manual_payouts.setdefault(("manual-payout", platform, date_value, net), item)
         occurrences: dict[str, int] = defaultdict(int)
+        seen_identity: set[tuple] = set()
         for row in parsed["rows"]:
             if row["errors"]:
                 row["status"] = "error"
@@ -1749,6 +1849,22 @@ def mark_duplicates(
                 counts["error"] += 1
                 continue
             data = row["data"]
+            currency = _payment_text(data.get("currency")).upper()
+            if currency:
+                if allowed_currencies and currency not in allowed_currencies:
+                    row["status"] = "error"
+                    row["errors"] = list(row.get("errors", [])) + [
+                        f"Currency {currency} does not match the ledger currency "
+                        f"({', '.join(sorted(allowed_currencies))}); mixed currencies "
+                        "are not supported."
+                    ]
+                    row["message"] = "; ".join(
+                        row["errors"] + row.get("warnings", [])
+                    )
+                    counts["error"] += 1
+                    continue
+                if not allowed_currencies:
+                    allowed_currencies.add(currency)
             base = payment_base_key(data)
             occurrences[base] += 1
             fingerprint = payment_fingerprint(data, occurrences[base])
@@ -1758,6 +1874,53 @@ def mark_duplicates(
                 row["message"] = "Already in the ledger"
                 counts["duplicate"] += 1
                 continue
+            kind = _payment_text(data.get("kind"))
+            if kind not in PAYMENT_KINDS:
+                kind = payment_kind_from_text(data.get("kind"))
+            identity_keys = payment_identity_keys(data)
+            matched = next(
+                (existing_identity[key] for key in identity_keys if key in existing_identity),
+                None,
+            )
+            if matched is None and kind == "payout":
+                date_value = _payment_text(
+                    data.get("payment_date") or data.get("date")
+                )
+                platform = _payment_text(data.get("platform"))
+                net = int(data.get("net_cents") or 0)
+                if platform and date_value:
+                    matched = manual_payouts.get(
+                        ("manual-payout", platform, date_value, net)
+                    )
+            if matched is not None:
+                if kind == "payout":
+                    old_status = _payment_text(matched.get("status"))
+                    new_status = _payment_text(data.get("status"))
+                    row["status"] = "ok"
+                    row["update_payment_id"] = int(matched.get("id") or 0)
+                    if old_status != new_status:
+                        row["message"] = (
+                            f"Updates existing payout status from "
+                            f"{matched.get('status') or 'blank'} to "
+                            f"{data.get('status') or 'blank'}."
+                        )
+                    else:
+                        row["message"] = "Updates existing payout details."
+                    counts["ok"] += 1
+                    seen_identity.update(identity_keys)
+                    continue
+                row["status"] = "duplicate"
+                row["message"] = (
+                    "Already in the ledger (matched by platform and reference)."
+                )
+                counts["duplicate"] += 1
+                continue
+            if identity_keys and identity_keys & seen_identity:
+                row["status"] = "duplicate"
+                row["message"] = "Duplicate row in this CSV"
+                counts["duplicate"] += 1
+                continue
+            seen_identity.update(identity_keys)
             row["status"] = "ok"
             row["message"] = "; ".join(row.get("warnings", []))
             counts["ok"] += 1

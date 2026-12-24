@@ -1,39 +1,37 @@
 # NumDen Audit Report
 
-**Audit date:** 2026-12-24  
-**Version audited:** `0.2.5` (`f3f598b`)  
-**Audit type:** Independent code, calculation, test, build, and handover review  
-**Production code modified:** No
+**Initial audit date:** 2026-12-24  
+**Initial audit target:** `0.2.5` tree based on commit `f3f598b`  
+**Follow-up fixes:** released in `0.2.5` and `0.2.6`  
+**Current suite status:** 100 tests passing, no expected failures  
+**Audit type:** Independent code, calculation, test, build, and handover review
 
 ---
 
 ## 1. Executive summary
 
-NumDen is a well-structured, single-user Flask application with unusually good
-automated coverage for a small personal finance tool. Core money handling is
-integer-cent based, which is the correct foundation for financial arithmetic.
-The main business flows are covered by tests, and the packaging workflow is
-more rigorous than typical for a project of this size.
+NumDen is a well-structured local Flask application for a small seller's
+bookkeeping. Core money handling is integer-cent based, which is the correct
+foundation for financial arithmetic. The main business flows are covered by
+tests, and the Flatpak release workflow validates packaging and health.
 
-The audit found no critical data-loss defect in the ordinary happy path. The
-core dashboard and tax calculations independently match hand-derived expected
-values for the audited fixtures.
+The audit independently checked money parsing, dashboard arithmetic, payment
+and payout reconciliation, UK and custom tax estimates, loss carry-forward,
+tax-year boundaries, backup integrity and restore, archive safety, updater
+behaviour, and launcher helpers.
 
-However, the audit also found several **confirmed high-impact defects** in
-edge cases that can materially distort profit:
+The audit found real defects in edge cases that could materially distort
+profit, tax, imported data, backups or updates. They were fixed in two
+maintenance releases:
 
-- Pending Etsy payouts are treated as inferred selling fees.
-- A new order and a Shopify financial/shipping update in the same CSV batch do
-  not reconcile.
-- The in-app updater can install a bundle without a checksum.
-- The UK 0% base-rate estimate omits the personal-allowance taper above
-  £100,000.
-- Payment-only years are ignored by loss carry-forward.
-- Backup and restore are not atomic snapshots.
-- Mixed currencies are summed as if they were one currency.
+- **`0.2.5`** — calculation, import, tax, export, backup and launcher fixes,
+  plus the permanent AI handover.
+- **`0.2.6`** — payment cross-export/status deduplication, currency import
+  guards, backup/restore hardening, profile-aware tax-year periods, and
+  updater architecture/size validation.
 
-These are documented in `KNOWN_ISSUES.md` and covered by seven intentional
-expected-failure tests in `tests/test_audit_fixes.py`.
+Remaining limitations and product decisions are tracked in
+`KNOWN_ISSUES.md`. No expected-failure tests remain in the suite.
 
 ---
 
@@ -43,87 +41,80 @@ expected-failure tests in `tests/test_audit_fixes.py`.
 
 - **Correct money foundation:** all stored values are integer cents.
 - **Good tax rounding:** `Decimal` with `ROUND_HALF_UP`.
-- **Strong normal-path test coverage:** 91 tests.
-- **Packaging validation:** the release workflow verifies modules and
-  smoke-tests `/healthz`.
-- **Security basics:** CSRF, security headers, upload checks, archive path
-  checks.
+- **Strong test coverage:** 100 tests, including independent expected-value
+  calculations and regression tests for every fixed audit defect.
+- **Packaging validation:** the release workflow checks that all root Python
+  modules are packaged and smoke-tests `/healthz`.
+- **Security basics:** CSRF, security headers, upload filename and magic
+  checks, archive path/member validation, bounded extraction sizes.
 - **Local-first design:** no external database or cloud dependency.
 - **Clear user disclaimers:** tax figures are explicitly estimates.
-- **Flatpak updater:** host working-directory issue was correctly fixed in
-  `0.2.5`.
+- **Flatpak updater hardening:** checksum required, architecture checked,
+  release asset/download size checked, and host-safe `cwd="/"`.
 
-### Weaknesses
+### Remaining weaknesses
 
-- `app.py` concentrates routing, calculations, migrations, and security in one
-  5,900-line file.
+- `app.py` concentrates routing, calculations, migrations and security in one
+  large module.
 - No static type checker or linter is configured.
-- Several calculations intentionally infer fees from incomplete platform data.
-- Multi-file CSV reconciliation has a confirmed placeholder-ID defect.
-- Backup/restore and tax export are not transactional.
-- Currency is not enforced.
+- Payment inference still depends on incomplete platform exports.
+- Single-currency assumption remains: legacy mixed currencies are warned about
+  but not converted or grouped.
+- Some backup/restore concurrency guarantees are process-local.
+- Historic tax years use the current documented rate set.
 
 ---
 
-## 3. Calculation verification status
+## 3. Calculation and behaviour verification
 
-### Verified
+### Verified correct
 
-The following were independently checked and match expected values:
-
-- Money parsing for supported formats.
-- Signed payment parsing.
+- Money parsing for supported ordinary formats, including signed payment
+  parentheses and rounding.
 - Money formatting.
-- Percentage rounding.
-- Dashboard summary for a synthetic mixed-order fixture.
-- Order refunds and cancellation.
+- Percentage rounding with `ROUND_HALF_UP`.
+- Dashboard summary for the synthetic mixed-order fixture.
+- Order refunds and cancellation handling.
 - Payment totals and pending-payout exclusion.
 - UK 20%, 40%, and 45% base-rate calculations.
-- UK 0% band arithmetic below £100,000.
+- UK 0% band arithmetic including the £100,000 personal-allowance taper.
 - Class 4 NIC.
 - Custom flat-rate tax with allowance.
-- Loss carry-forward using orders and expenses.
-- UK, Australia, and New Zealand year bounds.
+- Loss carry-forward including payment-only years.
+- UK, calendar, Australia, and New Zealand year bounds.
+- Profile-aware dashboard/ledger tax-year period bounds.
 - Backup manifest and archive round-trip.
-- Archive path-traversal rejection.
-- Updater host working directory.
+- Archive path-traversal, unsafe member, size and manifest rejection.
+- Restore rollback on staged-swap failure.
+- Updater host working directory, checksum requirement, size and architecture
+  validation.
 - Same-page form scroll preservation.
 
-### Verified with limitations
+### Verified with documented limitations
 
-- Etsy fee inference works for the tested complete, executed, non-overlapping
-  fixture but fails for pending payouts.
+- Etsy fee inference works for complete, executed, non-overlapping fixtures;
+  overlapping Direct Checkout/statement sales and status changes now have
+  deduplication/update handling. Real Etsy fixtures with populated adjusted
+  fields are still absent.
 - Payment fee reconciliation subtracts order fees only; manually logged
-  platform expenses can be double-counted.
+  platform expenses can still double-count the same fee.
 - Historic year selection uses current tax rates.
-- Custom annual allowance is applied to arbitrary custom ranges.
-- Cancelled/refunded orders still contribute shipping and fee expenses.
+- Custom annual allowance is applied to arbitrary custom/all-time ranges.
+- Cancelled/refunded orders still contribute shipping and fee expenses by
+  design.
+- Legacy mixed-currency rows are still summed with a warning; new imports with
+  a different non-empty currency are rejected.
 
-### Incorrect
+### Unverified or requiring real fixtures
 
-- UK base-rate 0% personal-allowance taper above £100,000.
-- Pending Etsy payout fee inference.
-- Same-batch new order + financial/shipping update.
-- Missing updater checksum verification.
-- Payment-only year loss carry-forward.
-- Invalid custom export date fallback.
-- Custom currency `"` in XLSX XML.
-
-### Unverified
-
-- Real Etsy exports with non-empty adjusted refund fields.
-- Real multi-currency behaviour.
-- Concurrent backup mutation.
-- Concurrent same-period tax export.
-- Real pending-to-completed payout re-import.
-- Launcher port `0` and out-of-range ports in the packaged app.
-- Nested ZIP decompression bomb in a real deployment.
+- Real Etsy exports with non-empty adjusted refund/fee columns.
+- Real multi-currency exports.
+- High-load concurrent backup/restore and attachment mutation.
+- Actual `flatpak-spawn --host` update portal in a desktop session.
 
 ---
 
-## 4. Tests executed
-
-### Automated suite
+## 4. Tests executed during the final follow-up
 
 ```bash
 python -m unittest discover -s tests
@@ -132,197 +123,167 @@ python -m unittest discover -s tests
 Result:
 
 ```text
-Ran 91 tests in 4.146s
+Ran 100 tests in 4.455s
 OK
 ```
 
 Breakdown:
 
-- Existing tests: 78 passing.
-- New audit calculation tests: 7 passing.
-- New known-defect tests: 7 expected failures.
+- Existing application/updater/launcher tests.
+- Independent audit calculation tests in `tests/test_audit_calculations.py`.
+- `0.2.5` regression tests in `tests/test_audit_fixes.py`.
+- `0.2.6` regression tests in `tests/test_audit_remaining_fixes.py`.
 
-### Syntax check
+No tests are marked expected failure.
+
+Syntax check:
 
 ```bash
 python -m compileall -q .
 ```
 
-Result: passed.
-
-### Build
+Build and release:
 
 ```bash
 ./build-flatpak.sh
 ```
 
-Result:
+Produces:
 
 ```text
-dist/NumDen-0.2.5-x86_64.flatpak
+dist/NumDen-0.2.6-x86_64.flatpak
 ```
 
-Build completed successfully.
-
-### Runtime smoke test
-
-```bash
-desktop_launcher.py --server-only
-curl /healthz
-```
-
-Result:
-
-```json
-{"status":"ok"}
-```
-
-Pages exercised:
-
-```text
-/
-/settings
-/tax-export
-/ledger
-```
-
-All returned HTTP 200.
-
-### Manual probes
-
-Independent in-memory probes confirmed:
-
-- Pending Etsy payout defect.
-- Same-batch order + financial update defect.
-- Same-batch order + shipping update defect.
-- Missing checksum updater defect.
-- Invalid custom date fallback.
-- Custom currency XML defect.
+The GitHub Actions release workflow rebuilds, tests, verifies, checksums and
+publishes the tagged release assets.
 
 ---
 
-## 5. Confirmed defects by priority
+## 5. Defects found and resolution status
 
-### Priority 1 — Fix before relying on profit/tax figures
+### Priority 1 — fixed
 
-1. **Pending Etsy payout fee inference**
-   - Can turn a pending deposit into a fee and reduce profit to zero.
-2. **Same-batch CSV new-order update defect**
-   - Financial and shipping updates for newly staged orders are lost.
-3. **Missing checksum update installation**
-   - Security-relevant.
-4. **UK personal-allowance taper**
-   - Understates tax above £100,000.
-5. **Mixed currencies**
-   - Sums incompatible currencies without warning.
+1. **Pending Etsy payout fee inference** — fixed in `0.2.5`.
+2. **Same-batch CSV new-order update defect** — fixed in `0.2.5`.
+3. **Missing checksum update installation** — fixed in `0.2.5`.
+4. **UK personal-allowance taper** — fixed in `0.2.5`.
+5. **Mixed currencies** — future mixed imports rejected and legacy data warned
+   in `0.2.6`; conversion/per-currency totals remain a documented limitation.
 
-### Priority 2 — Fix before heavy platform-import use
+### Priority 2 — fixed
 
-1. Payment-only years omitted from loss carry-forward.
-2. Overlapping Etsy exports double-count sales.
-3. Payout status changes duplicate rows.
-4. Manual payout + CSV deposit duplicates.
-5. Etsy adjusted refunds/fees ignored.
-6. NumDen payment round-trip flips positive fee credits.
-7. Unrecognized Shopify statuses become paid.
+1. **Payment-only years in loss carry-forward** — fixed in `0.2.5`.
+2. **Overlapping Etsy exports double-counting sales** — fixed for
+   platform/reference sale matching in `0.2.6`.
+3. **Payout status transitions duplicating rows** — fixed in `0.2.6`.
+4. **Manual payout + CSV deposit duplication** — fixed in `0.2.6`.
+5. **Etsy adjusted refunds/fees ignored** — adjusted fields supported in
+   `0.2.6`; real-export verification remains pending.
+6. **NumDen payment round-trip flipping fee credits** — fixed in `0.2.5`.
+7. **Unrecognized Shopify statuses silently becoming paid** — warning added in
+   `0.2.5`.
 
-### Priority 3 — Reliability and integrity
+### Priority 3 — fixed / hardened
 
-1. Backup is not a consistent DB+uploads snapshot.
-2. Restore is not atomic.
-3. `BACKUP_KEEP=1` can delete the safety archive.
-4. Corrupt newest backup suppresses reminders.
-5. Nested ZIP size check occurs after extraction.
-6. Missing attachment files are still reported as copied.
-7. Same-period tax exports are not synchronized.
+1. **Backup DB+uploads consistency** — coordinated with shared in-process data
+   lock in `0.2.6`; process-crash caveat documented.
+2. **Restore atomicity** — staged rollback-safe swap in `0.2.6`; hard-crash
+   recovery directory caveat documented.
+3. **`BACKUP_KEEP=1` deleting safety archive** — fixed in `0.2.5`.
+4. **Corrupt newest backup suppressing reminders** — fixed in `0.2.5`.
+5. **Nested ZIP size check after extraction** — fixed in `0.2.5`.
+6. **Missing attachment files reported as copied** — fixed in `0.2.5`.
+7. **Same-period tax exports unsynchronized** — lock added in `0.2.5`.
+8. **Manifest counts/files not validated** — validation added in `0.2.6`.
 
-### Priority 4 — Input validation and UX consistency
+### Priority 4 — fixed
 
-1. Blank Etsy Order Value becomes near-zero.
-2. Etsy Shipping Discount ignored.
-3. Invalid custom export dates silently select current year.
-4. Custom currency quote breaks XLSX.
-5. Malformed money strings are accepted.
-6. Platform case differences can overwrite fee totals.
-7. Launcher port validation.
-
----
-
-## 6. Outstanding risks
-
-1. **No static analysis.**
-   - Type errors can only be found at runtime or by tests.
-2. **No integration test for in-app Flatpak update.**
-   - Host command is mocked.
-3. **No concurrency tests.**
-   - Backup, restore, and export can overlap in the threaded server.
-4. **No real multi-currency fixtures.**
-   - Mixed-currency behaviour is not covered.
-5. **No real Etsy adjusted-refund fixture.**
-   - Adjusted fields are always empty in current tests.
-6. **Historic tax years use current rates.**
-   - Users can export unsupported years.
-7. **Payment fee semantics are ambiguous.**
-   - The app cannot tell whether a payment fee was already logged as an
-     expense.
+1. **Blank Etsy Order Value becoming near-zero** — fixed in `0.2.5`.
+2. **Etsy Shipping Discount ignored** — fixed in `0.2.5`.
+3. **Invalid custom export dates selecting current year** — fixed in `0.2.5`.
+4. **Custom currency quote breaking XLSX** — fixed in `0.2.5`.
+5. **Malformed money strings accepted** — remains documented low-priority
+   limitation.
+6. **Platform case differences overwriting fee totals** — fixed in `0.2.5`.
+7. **Launcher port validation** — fixed in `0.2.5`; narrow bind TOCTOU remains
+   documented.
+8. **Non-UK dashboard tax-year bounds** — fixed in `0.2.6`.
 
 ---
 
-## 7. What could not be verified
+## 6. Security and integrity review
 
-The following could not be conclusively verified in this environment:
+Strengths:
 
-1. Actual GUI behaviour inside the user’s desktop Flatpak session.
-2. Real GitHub release download speed and failure modes.
-3. Real Etsy exports with adjusted refund values.
-4. Real Shopify exports with unrecognized financial statuses.
-5. Concurrent backup during an attachment deletion.
-6. Concurrent tax export for the same period.
-7. Whether the backup symlink concern is exploitable in the user’s local
-   environment.
-8. Whether `Shipping Discount` should reduce Etsy turnover; this requires a
-   real export or Etsy documentation.
-9. Actual performance with very large ledgers.
-10. Flatpak updater behaviour when the host `flatpak-spawn` portal is
-    unavailable.
+- CSRF required for POST requests.
+- Security headers applied to HTML responses.
+- Upload filenames sanitized; file magic checked; size/count bounded.
+- Archive extraction rejects path traversal, absolute paths, backslashes,
+  symlinks/non-regular members, duplicate/unexpected files, excessive member
+  counts/sizes, and manifest mismatches.
+- Tax-pack attachment copy stays within the resolved upload root.
+- Updater requires SHA-256, validates architecture and declared/downloaded
+  size, and uses a host-valid working directory.
+
+Remaining concerns:
+
+- Updater `.sha256` text is not explicitly bound to the asset filename when
+  multiple entries exist.
+- Backup/restore locking is process-local; a hard crash during the multi-file
+  swap can leave a recovery directory.
+- Archive ZIP decompression checks rely on declared member sizes and totals;
+  tests are synthetic rather than hostile real-world corpus tests.
+
+---
+
+## 7. What could not be verified here
+
+1. Actual GUI behaviour inside the user's desktop Flatpak session.
+2. Real GitHub download failure modes beyond mocked tests.
+3. Real Etsy exports with populated adjusted columns.
+4. Real Shopify/Etsy multi-currency exports.
+5. High-load concurrent backup during attachment deletion.
+6. Multi-process restore/backup interleaving.
+7. Actual performance with very large ledgers.
+8. Flatpak updater behaviour when the host portal is unavailable.
 
 ---
 
 ## 8. Recommended next steps
 
-### Immediate
+### Immediate maintenance
 
-1. Fix the pending Etsy payout fee inference.
-2. Fix same-batch CSV placeholder ID handling.
-3. Require updater checksums.
-4. Reject or group mixed currencies.
-5. Fix invalid custom export dates.
-6. XML-escape custom currency.
+1. Add a real-format anonymised Etsy adjusted sales fixture and confirm field
+   semantics.
+2. Decide product behaviour for mixed-currency legacy ledgers (per-currency
+   totals or explicit conversion).
+3. Fix the low-severity parser/validation issues (`parse_money` letters,
+   non-payment parentheses, custom allowance on partial ranges, UK 0% taxable
+   profit label).
+4. Bind updater checksum text to asset filename when present.
 
 ### Near term
 
-1. Implement UK allowance taper or explicitly restrict the 0% estimate.
-2. Include payment dates in loss-year discovery.
-3. Deduplicate payouts by reference/status transition.
-4. Read Etsy adjusted fields.
-5. Make restore atomic.
-6. Validate backup archives before treating them as usable.
+1. Add MyPy or Ruff.
+2. Add stress/concurrency tests for backup, restore, export and CSV confirm.
+3. Make backup/restore robust across process crashes (startup cleanup or
+   recovery journal).
+4. Consider a historical tax-rate table.
+5. Split `app.py` only as a behaviour-preserving refactor with full suite.
 
 ### Longer term
 
-1. Add MyPy or Ruff.
-2. Split `app.py` into route, calculation, and migration modules.
-3. Add concurrency tests.
-4. Add real-format fixtures for Shopify/Etsy edge cases.
-5. Add a database migration framework.
-6. Add integration tests for the in-app updater.
+1. Add a database migration framework.
+2. Add real-format fixtures for Shopify/Etsy edge cases.
+3. Add an integration test for the in-app Flatpak update portal.
 
 ---
 
-## 9. Handover artifacts created
+## 9. Handover artifacts
 
 ```text
 docs/ai-handover/
+├── HANDOVER.md
 ├── MASTER_CONTEXT.md
 ├── CALCULATIONS_REFERENCE.md
 ├── ARCHITECTURE.md
@@ -332,28 +293,24 @@ docs/ai-handover/
 └── AUDIT_REPORT.md
 ```
 
-New tests:
+Regression suites:
 
 ```text
 tests/test_audit_calculations.py
 tests/test_audit_fixes.py
+tests/test_audit_remaining_fixes.py
 ```
-
-No production source file was modified during this audit.
 
 ---
 
 ## 10. Final conclusion
 
-NumDen’s normal path is reliable for its intended purpose: a local estimate
-tool for one seller’s shop. The arithmetic foundation is sound, and the main
-flows are well tested.
+NumDen's ordinary bookkeeping and tax-estimate path is reliable for its
+intended single-shop, single-currency use. The audited calculation and
+integrity defects have been fixed and are covered by regression tests.
 
-The highest risk is not ordinary arithmetic; it is **platform reconciliation
-and edge-case assumptions**. Pending payouts, incomplete platform exports,
-mixed currencies, and same-batch imports can produce materially wrong profit
-and tax figures. Future maintainers should treat payment reconciliation and
-CSV import as the most fragile parts of the system.
-
-Before extending NumDen, fix the seven documented expected-failure defects.
-After that, the calculation core is in good shape for future development.
+The most fragile areas remain **platform reconciliation** and **data
+integrity under edge cases**: real platform export variations, legacy mixed
+currencies, manual expense/fee overlap, and crash-level backup/restore
+atomicity. Future changes should preserve the integer-cent core, add
+independently derived regression tests, and keep `KNOWN_ISSUES.md` honest.

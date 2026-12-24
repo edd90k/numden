@@ -34,6 +34,7 @@ updater.py
 desktop_launcher.py
 tests/test_app.py
 tests/test_audit_fixes.py
+tests/test_audit_remaining_fixes.py
 ```
 
 Inside `app.py`, these functions are especially sensitive:
@@ -57,6 +58,15 @@ extract_import_archive
 _prepare_database
 ```
 
+Inside `backup.py`, these functions are especially sensitive:
+
+```text
+create_backup
+_create_backup_locked
+backup_due
+data_lock
+```
+
 Inside `csv_import.py`, these functions are especially sensitive:
 
 ```text
@@ -72,6 +82,7 @@ order_dedupe_keys
 expense_dedupe_keys
 payment_base_key
 payment_fingerprint
+payment_identity_keys
 mark_duplicates
 mark_shipping_matches
 mark_financial_matches
@@ -93,9 +104,9 @@ mark_financial_matches
 3. **Do not silently change tax formulas.**
    - UK tax is an estimate, but its current arithmetic is deliberately
      documented and tested.
-   - If you fix the £100,000 allowance taper, update
-     `CALCULATIONS_REFERENCE.md`, `KNOWN_ISSUES.md`, and remove the
-     corresponding expected-failure marker.
+   - The £100,000 allowance taper is implemented. If you change any tax
+     formula, update both `CALCULATIONS_REFERENCE.md` and the independent
+     regression tests.
 
 4. **Do not change the meaning of `total_cents`.**
    - It is seller turnover after platform-specific exclusions.
@@ -204,20 +215,15 @@ python -m unittest discover -s tests
 Expected current baseline:
 
 ```text
-Ran 91 tests
+Ran 100 tests
 OK
 ```
 
-If an expected-failure test unexpectedly passes:
-
-1. Inspect the production change.
-2. Confirm the defect is genuinely fixed.
-3. Remove the `expectedFailure` marker.
-4. Update `KNOWN_ISSUES.md`.
-5. Update `CALCULATIONS_REFERENCE.md`.
-6. Run the full suite again.
-
-Do not simply delete a known-defect test.
+There are no expected-failure tests in the current suite. If you add a new
+confirmed defect, document it in `KNOWN_ISSUES.md` and add a focused regression
+test; do not weaken or remove an existing audit regression test. When fixing a
+documented defect, update `KNOWN_ISSUES.md` and
+`CALCULATIONS_REFERENCE.md` and run the full suite again.
 
 ---
 
@@ -323,8 +329,8 @@ Before tagging a release:
 8. Confirm GitHub Actions succeeds.
 9. Confirm release assets exist.
 
-Do not tag a release with known expected failures unless the release is
-explicitly intended to document those defects.
+Do not tag a release with failing tests or unverified fixes. Run the full
+suite and build the Flatpak before tagging.
 
 ---
 
@@ -342,8 +348,8 @@ If you change any of the following, update the corresponding handover file:
 | Backup/restore | `ARCHITECTURE.md`, `KNOWN_ISSUES.md` |
 | Tax export | `CALCULATIONS_REFERENCE.md` |
 | Updater | `ARCHITECTURE.md`, `KNOWN_ISSUES.md` |
-| New defect | `KNOWN_ISSUES.md` + expected-failure test |
-| Defect fix | `KNOWN_ISSUES.md` + remove expected-failure marker |
+| New defect | `KNOWN_ISSUES.md` + focused regression test |
+| Defect fix | `KNOWN_ISSUES.md` + update/remove resolved entry + `CALCULATIONS_REFERENCE.md` |
 | Test commands | `TESTING_REFERENCE.md` |
 | Architecture | `ARCHITECTURE.md`, `MASTER_CONTEXT.md` |
 

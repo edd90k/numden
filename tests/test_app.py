@@ -3207,6 +3207,7 @@ class NumDenTestCase(unittest.TestCase):
             "https://example.test/NumDen-9.9.9-x86_64.flatpak",
             "NumDen-9.9.9-x86_64.flatpak",
             "https://example.test/NumDen-9.9.9-x86_64.flatpak.sha256",
+            expected_size=1234,
         )
 
     def test_update_settings_toggle_and_manual_check(self):

@@ -65,12 +65,12 @@ More sample screens (all with demo data):
 
 ## Install
 
-1. Download **NumDen-0.2.5-x86_64.flatpak** (version in the filename) from the
+1. Download **NumDen-0.2.6-x86_64.flatpak** (version in the filename) from the
    [latest GitHub release](https://github.com/edd90k/numden/releases/latest).
 2. Install it:
 
    ```bash
-   flatpak install --user --reinstall --bundle NumDen-0.2.5-x86_64.flatpak
+   flatpak install --user --reinstall --bundle NumDen-0.2.6-x86_64.flatpak
    ```
 
 3. Launch **NumDen** from your app list, or run:
@@ -198,7 +198,7 @@ An equivalent `flatpak-builder` manifest is available at
 
 ### Automated releases
 
-Pushing a version tag such as `v0.2.5` runs
+Pushing a version tag such as `v0.2.6` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. run the test suite;
@@ -252,7 +252,7 @@ The suite uses synthetic/dummy data in temporary folders and does not touch
 python3 -m unittest discover -s tests -v
 ```
 
-All 91 tests should pass. They cover setup, totals, periods, font selection,
+All 100 tests should pass. They cover setup, totals, periods, font selection,
 Flatpak module packaging and build validation, UK tax-year boundaries, tax
 estimates, loss carry-forward, market profiles, custom tax calculations,
 profit & loss-only markets, disclaimers, update checking/caching/checksum/
@@ -269,7 +269,7 @@ totals, tax, CSV import, backup, or export logic.
 ## Versioning
 
 `version.py` is the single source of truth for the app version (currently
-`0.2.5`). It appears in **Settings → About NumDen**, the footer, the Flatpak
+`0.2.6`). It appears in **Settings → About NumDen**, the footer, the Flatpak
 subject, the Flatpak filename and AppStream metainfo. Releases are tagged
 `vX.Y.Z`.
 

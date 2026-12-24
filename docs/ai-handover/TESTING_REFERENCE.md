@@ -15,7 +15,8 @@ python -m unittest tests.test_app
 python -m unittest tests.test_updater
 python -m unittest tests.test_launcher
 python -m unittest tests.test_audit_calculations
-python -m unittest tests.test_known_defects
+python -m unittest tests.test_audit_fixes
+python -m unittest tests.test_audit_remaining_fixes
 ```
 
 Syntax-only check:
@@ -27,15 +28,13 @@ python -m compileall -q .
 Current expected result:
 
 ```text
-Ran 91 tests
+Ran 100 tests
 OK
 ```
 
-The seven expected failures are intentional known-defect tests in
-`tests/test_audit_fixes.py`. They document confirmed bugs without turning the
-main suite red. If one starts passing unexpectedly, inspect the corresponding
-production change and remove the `expectedFailure` marker only when the defect
-is genuinely fixed.
+There are no expected-failure tests in the current suite. `test_audit_fixes.py`
+and `test_audit_remaining_fixes.py` are normal regression tests for the defects
+fixed in `0.2.5` and `0.2.6`.
 
 ---
 
@@ -106,17 +105,37 @@ Coverage:
 
 ### `tests/test_audit_fixes.py`
 
-Expected-failure tests documenting confirmed defects:
+Regression tests for defects fixed in `0.2.5`:
 
 1. Same-batch new order + Shopify financial update.
-2. Pending Etsy payout treated as inferred fees.
-3. Missing UK personal-allowance taper.
-4. Missing updater checksum.
-5. Custom currency containing `"` breaks XLSX XML.
-6. Invalid custom export dates silently fall back.
-7. Payment-only years omitted from loss carry-forward.
+2. Pending Etsy payout not treated as inferred fees.
+3. UK personal-allowance taper.
+4. Missing updater checksum rejection.
+5. Custom currency containing `"` in XLSX XML.
+6. Invalid custom export dates rejected.
+7. Payment-only years in loss carry-forward.
+8. NumDen payment CSV positive fee credit preservation.
+9. Etsy blank Order Value fallback.
+10. Etsy Shipping Discount reduction.
+11. Case-insensitive order-fee accumulation.
+12. Unrecognized Shopify status warning.
+13. Launcher invalid-port handling.
 
-These tests intentionally fail today and are marked `expectedFailure`.
+All pass; there are no expected-failure markers.
+
+### `tests/test_audit_remaining_fixes.py`
+
+Regression tests for defects fixed in `0.2.6`:
+
+1. Etsy Direct Checkout + statement sale deduplication.
+2. Pending-to-completed payout status update without duplicate.
+3. Manual payout matched to an imported CSV deposit.
+4. Mixed-currency payment import rejection and legacy summary warning.
+5. Etsy Payments Sales adjusted columns.
+6. Backup manifest mismatch rejection.
+7. Failed restore rollback of live database/uploads.
+8. Profile-aware tax-year dashboard/ledger period.
+9. Updater architecture and size mismatch rejection.
 
 ---
 
@@ -338,6 +357,15 @@ tests/test_audit_calculations.py::test_backup_manifest_roundtrip_and_path_traver
 - Invalid custom export date.
 - Missing checksum URL.
 - Payment-only year.
+- Mixed-currency import rejection and legacy mixed-currency warning.
+- Overlapping Etsy Direct Checkout/statement sales.
+- Pending payout reimported as deposited.
+- Manual payout followed by matching CSV deposit.
+- Etsy adjusted gross/fee/net columns.
+- Tampered backup manifest.
+- Failed restore rollback.
+- Profile-aware Australian/US tax-year periods.
+- Updater architecture and size mismatch.
 
 ---
 
@@ -392,18 +420,17 @@ Before changing the updater:
 
 ## 6. Known test gaps
 
-The following behaviours still lack direct automated coverage:
+The following behaviours still lack direct automated coverage or use
+synthetic-only fixtures:
 
-- Actual concurrent backup mutation.
-- Actual concurrent same-period tax export.
-- Nested ZIP bomb size check.
-- Mixed-currency rejection.
-- Real Etsy exports with adjusted refunds and shipping discounts.
-- Payout status transition from pending to completed.
-- Manual payout followed by matching CSV deposit.
-- Launcher port `0` and out-of-range ports.
-- Corrupt newest backup suppressing reminders.
-- PDF/XLSX numeric reconciliation beyond file existence.
+- High-load/multi-thread concurrent backup and attachment mutation.
+- Multi-process backup/restore interleaving and hard-crash recovery.
+- Real Etsy exports with populated adjusted columns or varying formats.
+- Real multi-currency exports.
+- Real `flatpak-spawn --host` updater portal integration.
+- Historical tax-rate sets.
+- Full PDF/XLSX numeric reconciliation beyond selected values.
+- Very large ledger performance.
 
 These are documented in `KNOWN_ISSUES.md`.
 
@@ -434,13 +461,13 @@ flatpak run com.edd90k.NumDen
 
 ---
 
-## 8. Test result record for this audit
+## 8. Test result record for the final follow-up
 
-Executed on 2026-12-24:
+Executed on 2026-12-24 after the `0.2.6` fixes:
 
 ```text
 python -m unittest discover -s tests
-Ran 91 tests in 4.146s
+Ran 100 tests in 4.455s
 OK
 ```
 
@@ -451,10 +478,12 @@ python -m compileall -q .
 # passed
 
 ./build-flatpak.sh
-# built NumDen-0.2.5-x86_64.flatpak successfully
+# built NumDen-0.2.6-x86_64.flatpak successfully
 
 desktop_launcher.py --server-only
 # /healthz returned {"status":"ok"}
 ```
 
-No production code was modified during the audit.
+The original audit of `0.2.5` recorded 91 passing tests and no production code
+modified during the audit itself. The follow-up fixes added the regression
+suite and bumped the suite to 100 tests.
