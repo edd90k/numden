@@ -3,7 +3,7 @@
 **Date:** 2026-12-24  
 **Version in tree:** `0.2.5`  
 **Base commit before this work:** `f3f598b` (`v0.2.4`)  
-**Current state:** fixes implemented, full test suite passing, not yet committed or pushed
+**Current state:** fixes implemented, full test suite passing, committed, pushed, and released as `v0.2.5`
 
 ---
 
@@ -17,7 +17,7 @@ The requested work was:
 4. Fix the defects found.
 5. Bump the version, push, tag, and build a new release.
 
-The audit and fixes are complete. The release steps are still outstanding.
+The audit, fixes, tests, release build, push, tag, and GitHub Actions workflow are complete.
 
 ---
 
@@ -131,17 +131,28 @@ There are no expected failures. The former known-defect tests are now normal reg
 `CHANGELOG.md`, `README.md`, Flatpak metainfo, and the Settings version hint
 have been updated for `0.2.5`.
 
-Not yet done:
+Release state:
 
-1. Commit the working tree.
-2. Push `main`.
-3. Tag `v0.2.5`.
-4. Push the tag.
-5. Run `./build-flatpak.sh`.
-6. Confirm the GitHub Actions release workflow.
-7. Confirm the release assets.
+1. `main` was pushed.
+2. Tag `v0.2.5` was pushed.
+3. `./build-flatpak.sh` completed successfully.
+4. GitHub Actions completed successfully.
+5. Release assets were published:
 
-The local bundle currently in `dist/` is still the earlier `0.2.4` build.
+   - `NumDen-0.2.5-x86_64.flatpak`
+   - `NumDen-0.2.5-x86_64.flatpak.sha256`
+
+Release URL:
+
+```text
+https://github.com/edd90k/numden/releases/tag/v0.2.5
+```
+
+Local bundle:
+
+```text
+dist/NumDen-0.2.5-x86_64.flatpak
+```
 
 ---
 
