@@ -944,9 +944,14 @@ def estimate_uk_tax(taxable_profit_cents: int, base_rate: str) -> dict:
 
     if taxable_profit_cents > 0:
         if base_rate == "0":
-            after_allowance = max(
-                0, taxable_profit_cents - UK_PERSONAL_ALLOWANCE_CENTS
+            # Personal allowance taper above £100,000: reduce by £1 for every
+            # £2 of income above £100,000, to a minimum of £0.
+            taper_excess = max(0, taxable_profit_cents - 10_000_000)
+            allowance = max(
+                0,
+                UK_PERSONAL_ALLOWANCE_CENTS - (taper_excess // 2),
             )
+            after_allowance = max(0, taxable_profit_cents - allowance)
             basic = min(after_allowance, UK_BASIC_BAND_CENTS)
             higher_band = UK_ADDITIONAL_THRESHOLD_CENTS - UK_HIGHER_THRESHOLD_CENTS
             higher = min(max(after_allowance - UK_BASIC_BAND_CENTS, 0), higher_band)
@@ -1122,7 +1127,9 @@ def tax_profile_year_options(
     years = {current - offset for offset in range(4)}
     years.add(selected)
     rows = db.execute(
-        "SELECT order_date AS d FROM orders UNION ALL SELECT expense_date AS d FROM expenses"
+        "SELECT order_date AS d FROM orders "
+        "UNION ALL SELECT expense_date AS d FROM expenses "
+        "UNION ALL SELECT payment_date AS d FROM payments"
     ).fetchall()
     for row in rows:
         try:
@@ -1165,6 +1172,8 @@ def compute_tax_for_profile(
             SELECT order_date AS d FROM orders
             UNION ALL
             SELECT expense_date AS d FROM expenses
+            UNION ALL
+            SELECT payment_date AS d FROM payments
         )
         """
     ).fetchone()
@@ -1351,13 +1360,24 @@ def resolve_export_period(
         start, end = tax_profile_year_bounds(profile_key, current)
         if db.execute(
             "SELECT (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ? AND ?) + "
-            "(SELECT COUNT(*) FROM expenses WHERE expense_date BETWEEN ? AND ?)",
-            (start.isoformat(), end.isoformat(), start.isoformat(), end.isoformat()),
+            "(SELECT COUNT(*) FROM expenses WHERE expense_date BETWEEN ? AND ?) + "
+            "(SELECT COUNT(*) FROM payments WHERE payment_date BETWEEN ? AND ?)",
+            (
+                start.isoformat(),
+                end.isoformat(),
+                start.isoformat(),
+                end.isoformat(),
+                start.isoformat(),
+                end.isoformat(),
+            ),
         ).fetchone()[0]:
             claimed = True
         if not claimed:
             row = db.execute(
-                "SELECT MAX(d) AS d FROM (SELECT order_date AS d FROM orders UNION ALL SELECT expense_date AS d FROM expenses)"
+                "SELECT MAX(d) AS d FROM ("
+                "SELECT order_date AS d FROM orders "
+                "UNION ALL SELECT expense_date AS d FROM expenses "
+                "UNION ALL SELECT payment_date AS d FROM payments)"
             ).fetchone()
             if row and row["d"]:
                 try:
@@ -1405,10 +1425,16 @@ def resolve_export_period(
         date_from = date_to = None
         if db is not None:
             first = db.execute(
-                "SELECT MIN(d) AS d FROM (SELECT order_date AS d FROM orders UNION ALL SELECT expense_date AS d FROM expenses)"
+                "SELECT MIN(d) AS d FROM ("
+                "SELECT order_date AS d FROM orders "
+                "UNION ALL SELECT expense_date AS d FROM expenses "
+                "UNION ALL SELECT payment_date AS d FROM payments)"
             ).fetchone()
             last = db.execute(
-                "SELECT MAX(d) AS d FROM (SELECT order_date AS d FROM orders UNION ALL SELECT expense_date AS d FROM expenses)"
+                "SELECT MAX(d) AS d FROM ("
+                "SELECT order_date AS d FROM orders "
+                "UNION ALL SELECT expense_date AS d FROM expenses "
+                "UNION ALL SELECT payment_date AS d FROM payments)"
             ).fetchone()
             try:
                 if first and first["d"]:
@@ -1432,13 +1458,13 @@ def resolve_export_period(
 
     raw_from = (args.get("from") or "").strip()
     raw_to = (args.get("to") or "").strip()
+    if not raw_from or not raw_to:
+        raise ValueError("Custom export dates must include both a from and to date.")
     try:
         start = parse_iso_date(raw_from, label="From date")
         end = parse_iso_date(raw_to, label="To date")
-    except ValueError:
-        return resolve_export_period(
-            {"term": f"year:{current}"}, today, db, profile_key
-        )
+    except ValueError as exc:
+        raise ValueError("Custom export dates must be valid dates.") from exc
     if start > end:
         start, end = end, start
     return {
@@ -1706,6 +1732,10 @@ def compute_payment_summary(
         text = (status or "").strip().lower().replace("_", " ")
         return any(word in text for word in held_statuses)
 
+    def is_dead(status: str) -> bool:
+        text = (status or "").strip().lower().replace("_", " ")
+        return "failed" in text or "cancel" in text
+
     non_payouts = [row for row in rows if (row.get("kind") or "other") != "payout"]
     payouts = [row for row in rows if (row.get("kind") or "other") == "payout"]
 
@@ -1724,12 +1754,20 @@ def compute_payment_summary(
     for row in all_rows:
         platform = (row.get("platform") or "Other").strip().casefold()
         stat = global_stats.setdefault(
-            platform, {"non_net": 0, "payout_net": 0, "payout_count": 0, "non_count": 0}
+            platform,
+            {
+                "non_net": 0,
+                "payout_net": 0,
+                "payout_count": 0,
+                "payout_executed_count": 0,
+                "non_count": 0,
+            },
         )
         if (row.get("kind") or "other") == "payout":
             stat["payout_count"] += 1
             if not is_held(row.get("status") or ""):
                 stat["payout_net"] += int(row.get("net_cents") or 0)
+                stat["payout_executed_count"] += 1
         else:
             stat["non_count"] += 1
             stat["non_net"] += int(row.get("net_cents") or 0)
@@ -1737,7 +1775,7 @@ def compute_payment_summary(
     etsy_other_total = 0
     if (
         etsy_global.get("non_net", 0) > 0
-        and etsy_global.get("payout_count", 0) > 0
+        and etsy_global.get("payout_executed_count", 0) > 0
     ):
         etsy_other_total = max(
             0, etsy_global["non_net"] - etsy_global["payout_net"]
@@ -1764,7 +1802,11 @@ def compute_payment_summary(
         non = bucket["non"]
         payout_rows = bucket["payout"]
         txn_fees = -sum(int(r.get("fee_cents") or 0) for r in non)
-        payout_fees = -sum(int(r.get("fee_cents") or 0) for r in payout_rows)
+        payout_fees = -sum(
+            int(r.get("fee_cents") or 0)
+            for r in payout_rows
+            if not is_dead(r.get("status") or "")
+        )
         processing_fees_total += max(0, txn_fees)
         payout_fees_total += max(0, payout_fees)
         effective_fees = payout_fees if payout_fees > 0 else txn_fees
@@ -1818,16 +1860,16 @@ def compute_summary(db: sqlite3.Connection, start: date | None, end: date | None
     row = db.execute(
         f"""
         SELECT
-            COALESCE(SUM(CASE WHEN COALESCE(status, 'paid') = 'cancelled' THEN 0 ELSE 1 END), 0) AS n,
+            COALESCE(SUM(CASE WHEN lower(COALESCE(status, 'paid')) = 'cancelled' THEN 0 ELSE 1 END), 0) AS n,
             COALESCE(SUM(CASE
-                WHEN COALESCE(status, 'paid') = 'cancelled' THEN 0
+                WHEN lower(COALESCE(status, 'paid')) = 'cancelled' THEN 0
                 WHEN total_cents > COALESCE(refund_cents, 0)
                     THEN total_cents - COALESCE(refund_cents, 0)
                 ELSE 0
             END), 0) AS turnover,
-            COALESCE(SUM(CASE WHEN COALESCE(status, 'paid') != 'cancelled'
+            COALESCE(SUM(CASE WHEN lower(COALESCE(status, 'paid')) != 'cancelled'
                               THEN COALESCE(refund_cents, 0) ELSE 0 END), 0) AS refunded,
-            COALESCE(SUM(CASE WHEN COALESCE(status, 'paid') = 'cancelled'
+            COALESCE(SUM(CASE WHEN lower(COALESCE(status, 'paid')) = 'cancelled'
                               THEN 1 ELSE 0 END), 0) AS cancelled_count,
             COALESCE(SUM(shipping_cents), 0) AS shipping,
             COALESCE(SUM(fees_cents), 0) AS fees
@@ -1892,10 +1934,12 @@ def compute_summary(db: sqlite3.Connection, start: date | None, end: date | None
         f"SELECT platform, COALESCE(SUM(fees_cents), 0) AS fees FROM orders{where} GROUP BY platform",
         params,
     ).fetchall()
-    order_fees_by_platform = {
-        str(row["platform"] or "").strip().casefold(): int(row["fees"] or 0)
-        for row in order_fee_rows
-    }
+    order_fees_by_platform: dict[str, int] = {}
+    for row in order_fee_rows:
+        key = str(row["platform"] or "").strip().casefold()
+        order_fees_by_platform[key] = (
+            order_fees_by_platform.get(key, 0) + int(row["fees"] or 0)
+        )
     payment_summary = compute_payment_summary(db, start, end)
     platform_extra_fees = 0
     platform_extra_fee_details: dict[str, int] = {}
@@ -4103,8 +4147,11 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
 
     def _remember_ready_rows(parsed, row, existing_orders, existing_expenses, existing_payments) -> None:
         if parsed["kind"] == "orders":
+            update_id = int(row.get("update_order_id") or 0)
+            staged_id = update_id if update_id else -(len(existing_orders) + 1)
+            row["staged_order_id"] = staged_id
             existing_orders.append(
-                dict(row["data"], id=row.get("update_order_id") or 0)
+                dict(row["data"], id=staged_id, staged_order_id=staged_id)
             )
         elif parsed["kind"] == "expenses":
             existing_expenses.append(row["data"])
@@ -4330,6 +4377,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 config["DB_PATH"], config["UPLOAD_DIR"], config["BACKUP_DIR"]
             )
             now = utc_now_iso()
+            staged_order_id_map: dict[int, int] = {}
             for row in ready_by_kind["orders"]:
                 item = row["data"]
                 update_order_id = int(row.get("update_order_id") or 0)
@@ -4351,7 +4399,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                         ),
                     )
                     continue
-                db.execute(
+                cursor = db.execute(
                     """
                     INSERT INTO orders
                         (order_date, name, platform, total_cents, gross_total_cents,
@@ -4374,6 +4422,9 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                         now,
                     ),
                 )
+                staged_order_id = int(row.get("staged_order_id") or 0)
+                if staged_order_id < 0:
+                    staged_order_id_map[staged_order_id] = int(cursor.lastrowid or 0)
             for row in ready_by_kind["expenses"]:
                 item = row["data"]
                 db.execute(
@@ -4422,17 +4473,26 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
                 )
             for row in ready_by_kind["shipping"]:
                 item = row["data"]
+                order_id = int(item["order_id"])
+                if order_id < 0:
+                    order_id = staged_order_id_map.get(order_id, 0)
+                if not order_id:
+                    continue
                 db.execute(
                     "UPDATE orders SET shipping_cents = ?, updated_at = ? WHERE id = ?",
                     (
                         int(item.get("shipping_cents", 0)),
                         now,
-                        int(item["order_id"]),
+                        order_id,
                     ),
                 )
             for row in ready_by_kind["financial"]:
                 item = row["data"]
                 order_id = int(item["order_id"])
+                if order_id < 0:
+                    order_id = staged_order_id_map.get(order_id, 0)
+                if not order_id:
+                    continue
                 existing = db.execute(
                     "SELECT * FROM orders WHERE id = ?", (order_id,)
                 ).fetchone()
@@ -4889,7 +4949,10 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             extract_import_archive(archive_path, work_dir)
 
             # Keep the current ledger as a normal archive before replacing it.
-            safety_archive = create_backup(db_path, upload_dir, backup_dir)
+            restore_keep = max(2, backup_keep_count())
+            safety_archive = create_backup(
+                db_path, upload_dir, backup_dir, keep=restore_keep
+            )
 
             db = g.get("db")
             if db is not None:
@@ -4921,7 +4984,9 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             finally:
                 conn.close()
 
-            imported_archive = create_backup(db_path, upload_dir, backup_dir)
+            imported_archive = create_backup(
+                db_path, upload_dir, backup_dir, keep=restore_keep
+            )
             extra = (
                 f" Saved {imported_archive.name}; previous data kept as {safety_archive.name}."
                 if safety_archive is not None
@@ -5588,6 +5653,8 @@ def extract_import_archive(archive_path: Path, work_dir: Path) -> None:
             ]
             # Some people zip a .tar.gz backup inside a .zip; unwrap it.
             if len(files) == 1 and files[0].filename.lower().endswith((".tar.gz", ".tgz")):
+                if files[0].file_size > max_total:
+                    raise ValueError("That backup is too large to import.")
                 nested = work_dir.parent / f".nested-{uuid.uuid4().hex}.tar.gz"
                 try:
                     with zf.open(files[0]) as source, open(nested, "wb") as target:
@@ -5815,7 +5882,9 @@ def _prepare_database(conn: sqlite3.Connection) -> None:
     # Turnover now follows the platform-reported customer Total (including
     # customer-paid taxes/duties). Older CSV imports stored subtotal+shipping
     # in total_cents and the original Total in gross_total_cents; promote the
-    # original Total once so existing ledgers match Shopify/Etsy immediately.
+    # original Total once so existing ledgers match Shopify immediately.
+    # Etsy rows are excluded because current Etsy imports intentionally
+    # subtract buyer-remitted taxes/duties from total_cents.
     # The marker keeps this from touching later rows where total_cents is
     # intentionally below gross_total_cents (e.g. an unpaid outstanding balance).
     turnover_migration_key = "migration_turnover_total_v012"
@@ -5826,7 +5895,8 @@ def _prepare_database(conn: sqlite3.Connection) -> None:
         legacy_orders = conn.execute(
             "SELECT id, gross_total_cents, status, refund_cents FROM orders "
             "WHERE COALESCE(gross_total_cents, 0) > 0 "
-            "AND gross_total_cents != total_cents"
+            "AND gross_total_cents != total_cents "
+            "AND lower(COALESCE(platform, '')) != 'etsy'"
         ).fetchall()
         for row in legacy_orders:
             gross = int(row["gross_total_cents"] or 0)

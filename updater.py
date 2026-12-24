@@ -234,6 +234,8 @@ def download_and_install_update(
     """Download, verify and install a Flatpak update bundle."""
     if not asset_url:
         raise ValueError("No update download URL is available.")
+    if not sha256_url:
+        raise ValueError("No SHA-256 checksum URL was provided for the update.")
     safe_name = Path(str(asset_name or "NumDen-update.flatpak")).name
     if not safe_name.endswith(".flatpak"):
         safe_name += ".flatpak"

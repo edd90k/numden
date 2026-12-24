@@ -86,6 +86,13 @@ def backup_due(backup_dir: Path, interval_days: int | None = None) -> bool:
     latest = latest_backup(backup_dir)
     if latest is None:
         return True
+    # A corrupt or truncated archive is not a usable recovery point; treat it
+    # as no backup so the next launch creates a fresh one.
+    try:
+        if not tarfile.is_tarfile(latest["path"]):
+            return True
+    except (OSError, tarfile.TarError):
+        return True
     return (time.time() - latest["mtime_ts"]) >= interval_days * 86400
 
 
@@ -148,7 +155,7 @@ def _create_backup_locked(
         uploads_snapshot.mkdir(parents=True, exist_ok=True)
         if upload_dir.is_dir():
             for item in upload_dir.iterdir():
-                if item.is_file():
+                if item.is_file() and not item.is_symlink():
                     shutil.copy2(item, uploads_snapshot / item.name)
 
         check = sqlite3.connect(str(snapshot_path))

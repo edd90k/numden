@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.4 fixes in-app Flatpak updates by launching the host installer from a host-valid working directory.</p>
+        <p>NumDen 0.2.5 fixes audited calculation, CSV import, backup, launcher and updater defects, and adds an AI handover under docs/ai-handover.</p>
       </description>
     </release>
   </releases>

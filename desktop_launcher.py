@@ -36,11 +36,31 @@ def default_data_dir(portable: bool = False) -> Path:
             base = APP_DIR
         return base / "numden-data"
     xdg = os.environ.get("XDG_DATA_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".local" / "share"
+    if xdg:
+        base = Path(xdg).expanduser()
+        if not base.is_absolute():
+            base = (Path.home() / ".local" / "share").resolve()
+        else:
+            base = base.resolve()
+    else:
+        base = Path.home() / ".local" / "share"
     return base / "numden"
 
 
 def pick_port(preferred: int, data_dir: Path | None = None) -> int:
+    try:
+        preferred = int(preferred)
+    except (TypeError, ValueError):
+        preferred = 0
+    if preferred == 0:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+    if not 1 <= preferred <= 65535:
+        preferred = 0
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
     candidates = [preferred] + [p for p in range(8787, 8810) if p != preferred]
     for port in candidates:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -48,7 +68,7 @@ def pick_port(preferred: int, data_dir: Path | None = None) -> int:
             try:
                 sock.bind(("127.0.0.1", port))
                 return port
-            except OSError:
+            except (OSError, OverflowError):
                 continue
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))

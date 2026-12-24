@@ -2,6 +2,32 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.2.5 — 2026-12-24
+
+- Fixed the pending Etsy payout defect that treated undeposited sales as
+  inferred selling fees.
+- Fixed same-batch CSV imports so a newly staged order can be reconciled by a
+  Shopify financial or shipping export in the same upload.
+- Added the missing UK £100,000 personal-allowance taper to the 0% base-rate
+  tax estimate.
+- Included payment-only years in tax-year discovery and loss carry-forward.
+- Required a SHA-256 checksum URL before automatically installing an update.
+- Escaped custom currency symbols in XLSX `styles.xml`.
+- Rejected invalid custom tax-export dates instead of silently selecting the
+  current year.
+- Preserved signed fee credits when re-importing NumDen payment CSV exports.
+- Fixed Etsy blank `Order Value` and `Shipping Discount` handling.
+- Accumulated order fees correctly when platforms differ only by letter case.
+- Excluded failed and cancelled payout fees from expense reconciliation.
+- Reported missing tax-pack attachments instead of claiming every indexed file
+  was copied.
+- Checked nested ZIP backup size before extraction.
+- Skipped symlinked upload files when creating backups.
+- Validated launcher ports, including port 0 and out-of-range values.
+- Resolved relative `XDG_DATA_HOME` values to a stable absolute data path.
+- Added independent calculation and regression tests plus a full AI handover
+  under `docs/ai-handover/`.
+
 ## 0.2.4 — 2026-12-23
 
 - Fixed in-app Flatpak updates failing with `Failed to change to directory

@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import re
 import shutil
+import threading
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
+
+_EXPORT_LOCK = threading.Lock()
 
 # ---------------------------------------------------------------------------
 # PDF
@@ -558,7 +561,12 @@ def write_tax_pdf(data: dict, path: Path) -> None:
     # Attachments index
     if data["invoices"]:
         doc.new_page()
-        _section_title(doc, "Invoices and receipts", f"{len(data['invoices'])} attached files copied into the pack")
+        copied_count = int(data.get("copied_invoice_count") or len(data["invoices"]))
+        missing_count = int(data.get("missing_invoice_count") or 0)
+        note = f"{copied_count} attached files copied into the pack"
+        if missing_count:
+            note += f" · {missing_count} missing from uploads"
+        _section_title(doc, "Invoices and receipts", note)
         invoice_rows = []
         for idx, inv in enumerate(data["invoices"], 1):
             invoice_rows.append(
@@ -648,7 +656,8 @@ def _xml_text(value) -> str:
 def _styles_xml(currency: str) -> str:
     symbol = currency.replace('"', '""') if currency else ""
     if symbol:
-        format_code = f'&quot;{xml_escape(symbol)}&quot;#,##0.00;[Red]-&quot;{xml_escape(symbol)}&quot;#,##0.00'
+        escaped_symbol = xml_escape(symbol, {'"': "&quot;"})
+        format_code = f'&quot;{escaped_symbol}&quot;#,##0.00;[Red]-&quot;{escaped_symbol}&quot;#,##0.00'
     else:
         format_code = "#,##0.00;[Red]-#,##0.00"
     return f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1057,7 +1066,7 @@ def _build_sheets(data: dict) -> list[dict]:
     return [summary_sheet, orders_sheet, expenses_sheet, invoices_sheet, payments_sheet]
 
 
-def generate_tax_pack(data: dict, export_root: Path, upload_dir: Path) -> dict:
+def _generate_tax_pack_unlocked(data: dict, export_root: Path, upload_dir: Path) -> dict:
     """Write the PDF, XLSX, invoices folder and zip into ``export_root``."""
     export_root = Path(export_root)
     upload_dir = Path(upload_dir)
@@ -1071,14 +1080,17 @@ def generate_tax_pack(data: dict, export_root: Path, upload_dir: Path) -> dict:
     invoice_dir.mkdir()
 
     copied = []
+    missing = []
     for idx, inv in enumerate(data["invoices"], 1):
         source = Path(inv["source_path"])
         try:
             resolved = source.resolve()
             upload_root = upload_dir.resolve()
             if resolved.parent != upload_root or not resolved.is_file():
+                missing.append(inv)
                 continue
         except OSError:
+            missing.append(inv)
             continue
         export_name = (
             f"{idx:02d}-{inv['entity']}-{inv['date']}-"
@@ -1088,8 +1100,10 @@ def generate_tax_pack(data: dict, export_root: Path, upload_dir: Path) -> dict:
         shutil.copy2(resolved, target)
         inv["export_name"] = export_name
         copied.append(export_name)
-    for inv in data["invoices"]:
-        inv.setdefault("export_name", "")
+    for inv in missing:
+        inv.setdefault("export_name", "Missing from uploads")
+    data["copied_invoice_count"] = len(copied)
+    data["missing_invoice_count"] = len(missing)
 
     pdf_path = folder / f"{base_name}.pdf"
     xlsx_path = folder / f"{base_name}.xlsx"
@@ -1113,3 +1127,9 @@ def generate_tax_pack(data: dict, export_root: Path, upload_dir: Path) -> dict:
         "slug": data["period_slug"],
         "base_name": base_name,
     }
+
+
+def generate_tax_pack(data: dict, export_root: Path, upload_dir: Path) -> dict:
+    """Write the PDF, XLSX, invoices folder and zip into ``export_root``."""
+    with _EXPORT_LOCK:
+        return _generate_tax_pack_unlocked(data, export_root, upload_dir)

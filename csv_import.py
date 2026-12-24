@@ -402,6 +402,7 @@ def _parse_order_rows(
         total_col = _find(headers, ("order total", "order value", "order subtotal", "grand total", "total", "amount"))
         order_value_col = _find(headers, ("order value", "subtotal", "order subtotal"))
         discount_col = _find(headers, ("discount amount", "discount"))
+        shipping_discount_col = _find(headers, ("shipping discount",))
         shipping_charge_col = _find(headers, ("shipping", "shipping cost", "order shipping"))
         sales_tax_col = _find(headers, ("sales tax", "taxes", "tax"))
         # Like Shopify, Etsy's "Shipping" is what the buyer paid for shipping,
@@ -527,18 +528,41 @@ def _parse_order_rows(
             # Etsy Order Total can include buyer-paid duties/fees/taxes remitted
             # by Etsy (shown separately on Etsy's report). Seller turnover is
             # Order Value − Discount + Shipping, matching Etsy after that line.
-            order_value_cents = money_col(order_value_col, "Order value", required=False)
-            discount_cents = (
-                money_col(discount_col, "Discount", required=False) if discount_col else 0
-            )
-            shipping_charged_cents = (
-                money_col(shipping_charge_col, "Shipping charged", required=False)
-                if shipping_charge_col
-                else 0
-            )
-            total_cents = max(
-                0, order_value_cents - discount_cents + shipping_charged_cents
-            )
+            order_value_raw = _cell(raw, order_value_col)
+            if _is_blank_money(order_value_raw):
+                # A blank Order Value is not a valid near-zero sale. Fall back
+                # to Order Total minus Sales Tax when both are available.
+                sales_tax_cents = (
+                    money_col(sales_tax_col, "Sales tax", required=False)
+                    if sales_tax_col
+                    else 0
+                )
+                total_cents = max(0, total_cents - sales_tax_cents)
+                warnings.append(
+                    "Blank Order Value; used Order Total minus Sales Tax."
+                )
+            else:
+                order_value_cents = money_col(order_value_col, "Order value", required=False)
+                discount_cents = (
+                    money_col(discount_col, "Discount", required=False) if discount_col else 0
+                )
+                shipping_charged_cents = (
+                    money_col(shipping_charge_col, "Shipping charged", required=False)
+                    if shipping_charge_col
+                    else 0
+                )
+                shipping_discount_cents = (
+                    money_col(shipping_discount_col, "Shipping discount", required=False)
+                    if shipping_discount_col
+                    else 0
+                )
+                total_cents = max(
+                    0,
+                    order_value_cents
+                    - discount_cents
+                    + shipping_charged_cents
+                    - shipping_discount_cents,
+                )
         elif source == "etsy" and sales_tax_col:
             total_cents = max(
                 0, total_cents - money_col(sales_tax_col, "Sales tax", required=False)
@@ -579,7 +603,12 @@ def _parse_order_rows(
             elif raw_status:
                 status = raw_status
         else:
-            raw_fin = _norm_status(_cell(raw, status_col))
+            raw_status_value = _cell(raw, status_col)
+            raw_fin = _norm_status(raw_status_value)
+            if raw_status_value and not raw_fin:
+                warnings.append(
+                    f"Unrecognized status “{raw_status_value}” treated as paid."
+                )
             if raw_fin in ("refunded", "part_refunded"):
                 status = raw_fin
             elif _cell(raw, cancel_col) or raw_fin == "cancelled":
@@ -1156,7 +1185,7 @@ def _parse_numden_payments(
         try:
             amount_cents = parse_payment_money(_cell(raw, amount_col)) if amount_col else 0
             fee_cents = (
-                -abs(parse_payment_money(_cell(raw, fee_col)))
+                parse_payment_money(_cell(raw, fee_col))
                 if fee_col and not _is_blank_money(_cell(raw, fee_col))
                 else 0
             )
