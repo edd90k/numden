@@ -18,7 +18,7 @@
       <input type="hidden" name="period" value="custom">
       <label class="sr-only" for="period-from">Custom range from</label>
       <input type="date" id="period-from" name="from" value="{{ period.custom_from }}" required>
-      <span class="period-custom__sep" aria-hidden="true">→</span>
+      <span class="period-custom__sep" aria-hidden="true">to</span>
       <label class="sr-only" for="period-to">Custom range to</label>
       <input type="date" id="period-to" name="to" value="{{ period.custom_to }}" required>
       <button class="btn{% if period.key == 'custom' %} btn--accent{% endif %}" type="submit">Apply</button>
@@ -66,6 +66,10 @@
       <div class="stat__label">Left over <span class="stat__hint">turnover − expenses</span></div>
       <div class="stat__value">{{ summary.left_over | money }}</div>
       <div class="stat__meta">{% if summary.margin is not none %}{{ '%.1f'|format(summary.margin) }}% of turnover{% else %}No sales in this period yet{% endif %}</div>
+      {% if summary.turnover > 0 and summary.margin is not none %}
+        <div class="balance-bar__meta"><span>Expenses share of turnover</span><span>{{ '%.0f'|format(100 - summary.margin) }}%</span></div>
+        <progress class="balance-bar" max="{{ summary.turnover }}" value="{{ summary.total_expenses }}" aria-label="Expenses share of turnover"></progress>
+      {% endif %}
       <div class="stat__rule"></div>
       <div class="stat__formula">
         <div><span>Turnover</span><b>{{ summary.turnover | money }}</b></div>
@@ -104,7 +108,7 @@
         <p class="hint">Order payments are sales activity held in the platform account (turnover, not money received). Only <strong>Payout to bank</strong> / deposits are money received. Payouts are not added on top of order turnover. Fees in payment or payout rows not already counted on orders — such as Shopify payout fees or Etsy selling fees — appear once under <strong>Other platform fees</strong> in Expenses.</p>
       </div>
       <div class="head-actions">
-        <a class="btn btn--accent btn--sm" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+        <a class="btn btn--accent btn--sm" href="{{ purl('new_payment', next=request.full_path) }}">Add payout</a>
         <a class="btn btn--sm" href="{{ url_for('import_csv') }}">Import CSV files</a>
         <a class="btn btn--sm" href="{{ purl('ledger', type='payments') }}">Payment ledger</a>
       </div>
@@ -138,7 +142,7 @@
         <button class="btn btn--sm" type="button" data-collapse-toggle="dash-orders-table" data-collapsed-label="Show all {{ orders|length }} orders" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ orders|length }} orders</button>
       {% endif %}
       <a class="btn btn--sm" href="{{ purl('ledger', type='orders') }}">Search ledger</a>
-      <a class="btn btn--accent" href="{{ purl('new_order') }}">+ New order</a>
+      <a class="btn btn--accent" href="{{ purl('new_order') }}">New order</a>
     </div>
   </div>
 
@@ -196,7 +200,7 @@
         <h3>No orders in this period</h3>
         <p>Log a sale to start tracking turnover and what each order leaves behind.</p>
         <div class="empty__actions">
-          <a class="btn btn--accent" href="{{ purl('new_order') }}">+ Log first order</a>
+          <a class="btn btn--accent" href="{{ purl('new_order') }}">Log first order</a>
           {% if period.key != 'all' %}<a class="btn" href="{{ url_for('dashboard', period='all') }}#orders">View all time</a>{% endif %}
         </div>
       </div>
@@ -219,7 +223,7 @@
       {% endif %}
       <a class="btn btn--sm" href="{{ purl('ledger', type='expenses', receipt='missing') }}">Receipts to follow</a>
       <a class="btn btn--sm" href="{{ purl('ledger', type='expenses') }}">Search ledger</a>
-      <a class="btn btn--accent" href="{{ purl('new_expense') }}">+ Add expense</a>
+      <a class="btn btn--accent" href="{{ purl('new_expense') }}">Add expense</a>
     </div>
   </div>
 
@@ -270,7 +274,7 @@
         <h3>No expenses in this period</h3>
         <p>Add materials, your Shopify subscription or platform shipping charges. Attach the invoice to each one.</p>
         <div class="empty__actions">
-          <a class="btn btn--accent" href="{{ purl('new_expense') }}">+ Add first expense</a>
+          <a class="btn btn--accent" href="{{ purl('new_expense') }}">Add first expense</a>
           {% if period.key != 'all' %}<a class="btn" href="{{ url_for('dashboard', period='all') }}#expenses">View all time</a>{% endif %}
         </div>
       </div>
@@ -289,7 +293,7 @@
     </div>
     <div class="tax-controls">
       <a class="btn btn--accent btn--sm" href="{{ url_for('tax_export', year=tax.year_start) }}">
-        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
         {{ tax.export_title }}
       </a>
       <form class="tax-control" method="get" action="{{ url_for('dashboard') }}">

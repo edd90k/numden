@@ -27,7 +27,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>NumDen 0.2.6 strengthens payment reconciliation and mixed-currency handling, validates backup archives with rollback-safe restores, follows the selected market profile for tax-year periods, and validates update bundle architecture and size.</p>
+        <p>NumDen 0.3.0 introduces the Ledger Paper interface: a warm cream neutral palette, ink typography with serif headings and monospaced figures, calmer tags and controls, a balance bar in the overview and refreshed theme previews.</p>
       </description>
     </release>
   </releases>

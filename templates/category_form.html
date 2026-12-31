@@ -80,7 +80,7 @@
 
       {% if not category.is_builtin %}
         <div class="panel panel--danger">
-          <p class="eyebrow">Danger zone</p>
+          <p class="eyebrow">Delete category</p>
           {% if usage %}
             <p class="hint">This category is used by {{ usage }} expense{% if usage != 1 %}s{% endif %}. Move or delete those expenses before removing it.</p>
             <button class="btn btn--danger" type="button" disabled title="Still in use">Delete category</button>

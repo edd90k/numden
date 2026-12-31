@@ -25,7 +25,7 @@
     <div class="field">
       <label for="ledger-type">Show</label>
       <select id="ledger-type" name="type">
-        <option value="all"{% if kind == 'all' %} selected{% endif %}>Orders + expenses + payments</option>
+        <option value="all"{% if kind == 'all' %} selected{% endif %}>All records</option>
         <option value="orders"{% if kind == 'orders' %} selected{% endif %}>Orders only</option>
         <option value="expenses"{% if kind == 'expenses' %} selected{% endif %}>Expenses only</option>
         <option value="payments"{% if kind == 'payments' %} selected{% endif %}>Payments only</option>
@@ -78,8 +78,8 @@
     <div class="field">
       <label for="ledger-receipt">Receipt</label>
       <select id="ledger-receipt" name="receipt">
-        <option value="">Any receipt state</option>
-        <option value="missing"{% if receipt == 'missing' %} selected{% endif %}>Receipt missing flagged</option>
+        <option value="">Any receipt</option>
+        <option value="missing"{% if receipt == 'missing' %} selected{% endif %}>Receipt missing</option>
         <option value="with"{% if receipt == 'with' %} selected{% endif %}>Has attachment</option>
         <option value="none"{% if receipt == 'none' %} selected{% endif %}>No attachment</option>
       </select>
@@ -87,7 +87,7 @@
     <div class="field">
       <label for="ledger-ptype">Payment type</label>
       <select id="ledger-ptype" name="ptype">
-        <option value="">Any payment type</option>
+        <option value="">Any type</option>
         {% for value, label in payment_kinds.items() %}
           <option value="{{ value }}"{% if payment_kind == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
@@ -138,7 +138,7 @@
       {% if orders|length > 10 %}
         <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-orders-table" data-collapsed-label="Show all {{ orders|length }} orders" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ orders|length }} orders</button>
       {% endif %}
-      <a class="btn btn--accent" href="{{ url_for('new_order') }}">+ New order</a>
+      <a class="btn btn--accent" href="{{ url_for('new_order') }}">New order</a>
     </div>
   </div>
   <div class="panel table-wrap">
@@ -210,7 +210,7 @@
       {% if expenses|length > 10 %}
         <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-expenses-table" data-collapsed-label="Show all {{ expenses|length }} expenses" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ expenses|length }} expenses</button>
       {% endif %}
-      <a class="btn btn--accent" href="{{ url_for('new_expense') }}">+ Add expense</a>
+      <a class="btn btn--accent" href="{{ url_for('new_expense') }}">Add expense</a>
     </div>
   </div>
   <div class="panel table-wrap">
@@ -278,7 +278,7 @@
       {% if payments|length > 10 %}
         <button class="btn btn--sm" type="button" data-collapse-toggle="ledger-payments-table" data-collapsed-label="Show all {{ payments|length }} payments" data-expanded-label="Collapse to 10" aria-expanded="false">Show all {{ payments|length }} payments</button>
       {% endif %}
-      <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+      <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">Add payout</a>
       <a class="btn" href="{{ url_for('import_csv') }}">Import CSV files</a>
     </div>
   </div>
@@ -331,7 +331,7 @@
         <h3>No payment rows in this period</h3>
         <p>Add a payout manually to track what reached your bank, or import a Shopify payments / payouts CSV or an Etsy payments / statement CSV.</p>
         <div class="empty__actions">
-          <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">+ Add payout</a>
+          <a class="btn btn--accent" href="{{ purl('new_payment', next=request.full_path) }}">Add payout</a>
           <a class="btn" href="{{ url_for('import_csv') }}">Import CSV files</a>
         </div>
       </div>

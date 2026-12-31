@@ -109,10 +109,10 @@ CURRENCY_PRESETS = [
 ]
 
 THEMES = {
-    "vstanced": {"label": "VStanced", "tagline": "Dark garage · signal orange"},
-    "dracula": {"label": "Dracula", "tagline": "Dark purple · pink"},
-    "tokyo": {"label": "Tokyo Night", "tagline": "Midnight blue · cyan"},
-    "catppuccin": {"label": "Catppuccin Mocha", "tagline": "Dark mauve · teal"},
+    "vstanced": {"label": "Ledger Paper", "tagline": "Warm cream · ink · vermilion"},
+    "dracula": {"label": "Dracula", "tagline": "Dark mauve · rose"},
+    "tokyo": {"label": "Tokyo Night", "tagline": "Midnight blue · sky"},
+    "catppuccin": {"label": "Catppuccin Mocha", "tagline": "Dark lilac · sage"},
     "cozy_latte": {"label": "Cozy Latte", "tagline": "Bright cream · caramel"},
     "cozy_sage": {"label": "Cozy Sage", "tagline": "Bright sage · forest"},
 }
@@ -4856,7 +4856,7 @@ def create_app(data_dir: str | Path | None = None, start_scheduler: bool | None 
             )
         db.commit()
         get_settings().update(values)
-        flash(f"Welcome to {business_name}. Your ledger is ready.", "success")
+        flash(f"Ledger ready for {business_name}.", "success")
         return redirect(url_for("dashboard"))
 
     @app.post("/settings/tax")

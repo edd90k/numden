@@ -108,7 +108,7 @@
 
     {% if payment %}
       <div class="panel panel--danger">
-        <p class="eyebrow">Danger zone</p>
+        <p class="eyebrow">Delete payout</p>
         <p class="hint">Deleting this payout removes it from the payments ledger and dashboard totals. This cannot be undone.</p>
         <form method="post" action="{{ delete_url }}" data-confirm="Delete this payout? This cannot be undone.">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

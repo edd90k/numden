@@ -883,7 +883,7 @@ class NumDenTestCase(unittest.TestCase):
         self.assertIn("Expense categories", settings_html)
         for label in ("Materials", "Equipment", "Packaging", "Platform + Shipping", "Marketing", "Other"):
             self.assertIn(label, settings_html)
-        self.assertIn("+ Add category", settings_html)
+        self.assertIn("Add category", settings_html)
 
         # Add a custom category.
         response = self.post(
@@ -1076,7 +1076,7 @@ class NumDenTestCase(unittest.TestCase):
             "Currency",
             "Base tax rate",
             "Theme",
-            "VStanced",
+            "Ledger Paper",
             "Dracula",
             "Tokyo Night",
             "Catppuccin Mocha",

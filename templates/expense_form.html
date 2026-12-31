@@ -115,7 +115,7 @@
             {% for f in files %}
               <li class="attach-item">
                 <a class="attach-item__name" href="{{ url_for('attachment_view', attachment_id=f.id) }}" target="_blank" rel="noopener" title="Open {{ f.filename }}">
-                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5L10.5 17a2 2 0 0 1-3-3L15 6.5"/></svg>
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5L10.5 17a2 2 0 0 1-3-3L15 6.5"/></svg>
                   <span>{{ f.filename }}</span>
                 </a>
                 <span class="attach-item__meta">{{ f.size | filesize }}</span>
@@ -133,7 +133,7 @@
       </div>
 
       <div class="panel panel--danger">
-        <p class="eyebrow">Danger zone</p>
+        <p class="eyebrow">Delete expense</p>
         <p class="hint">Deleting this expense also deletes its attached files. This cannot be undone.</p>
         <form method="post" action="{{ delete_url }}" data-confirm="Delete this expense and its attachments? This cannot be undone.">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

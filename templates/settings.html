@@ -253,7 +253,7 @@
         <dd>Sole traders book</dd>
       </div>
     </dl>
-    <p class="hint">Version {{ app_version }} is the installed release. Minor updates increment the last number (for example 0.2.5 → 0.2.6).</p>
+    <p class="hint">Version {{ app_version }} is the installed release. Patch updates increment the last number and feature releases the middle number (for example 0.2.6 → 0.3.0).</p>
     <form method="post" action="{{ url_for('open_data_folder') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings') }}#about">
@@ -272,7 +272,7 @@
         <p>These are the choices in the expense dropdown. Rename built-ins, change where they count, or add your own.</p>
       </div>
     </div>
-    <a class="btn btn--accent" href="{{ url_for('new_category') }}">+ Add category</a>
+    <a class="btn btn--accent" href="{{ url_for('new_category') }}">Add category</a>
   </div>
 
   <div class="panel category-list">
@@ -354,7 +354,7 @@
                   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                   <button class="btn btn--sm" type="submit">Restore</button>
                 </form>
-                <a class="icon-btn" href="{{ url_for('download_backup', name=b.name) }}" title="Download backup" aria-label="Download backup {{ b.name }}">↓</a>
+                <a class="icon-btn" href="{{ url_for('download_backup', name=b.name) }}" title="Download backup" aria-label="Download backup {{ b.name }}"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg></a>
               </td>
             </tr>
           {% endfor %}

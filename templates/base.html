@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="{{ '#f6efe4' if settings.theme in ['cozy_latte', 'cozy_sage'] else '#0a0a0b' }}">
+  <meta name="theme-color" content="{{ '#1b1c22' if settings.theme in ['dracula', 'tokyo', 'catppuccin'] else '#f7f4ee' }}">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}NumDen{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png">
@@ -15,7 +15,7 @@
   <header class="site-head">
     <div class="container head-inner">
       {% if request.endpoint == 'setup' %}
-        <span class="brand">NUM<span class="brand__slash">D</span>EN<span class="brand__tag">sole traders book</span></span>
+        <span class="brand brand--setup">Num<span class="brand__slash">/</span>Den<span class="brand__tag">sole traders book</span></span>
       {% else %}
         <a class="brand" href="{{ purl('dashboard') }}" aria-label="{{ settings.business_name }} home">{{ settings.business_name }}</a>
         <nav class="nav" aria-label="Primary">
@@ -26,7 +26,7 @@
         </nav>
         <div class="head-tools">
           <a class="btn btn--accent btn--sm" href="{{ purl('new_order') }}">
-            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             New order
           </a>
         </div>
@@ -41,7 +41,7 @@
           {% for category, message in messages %}
             <div class="flash flash--{{ category }}">
               <span>{{ message }}</span>
-              <button type="button" class="flash__close" data-dismiss aria-label="Dismiss message">×</button>
+              <button type="button" class="flash__close" data-dismiss aria-label="Dismiss message"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
           {% endfor %}
         </div>

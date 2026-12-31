@@ -77,7 +77,7 @@
     </div>
     {% if recurring %}
       <div class="panel panel--danger">
-        <p class="eyebrow">Danger zone</p>
+        <p class="eyebrow">Delete recurring bill</p>
         <p class="hint">Deleting this recurring template does not delete expenses already posted from it.</p>
         <form method="post" action="{{ delete_url }}" data-confirm="Delete this recurring template?">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

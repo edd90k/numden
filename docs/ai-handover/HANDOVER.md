@@ -1,10 +1,10 @@
 # NumDen — Current Handover
 
-**Date:** 2026-12-24  
-**Version in tree:** `0.2.6`  
-**Previous released baseline:** `0.2.5` (`1253473`)  
-**Current state:** audit follow-up fixes implemented and tested; committed,
-pushed, tagged and released as `v0.2.6`
+**Date:** 2026-12-31  
+**Version in tree:** `0.3.0`  
+**Previous released baseline:** `0.2.6` (`8d31e29`)  
+**Current state:** Ledger Paper UI pass complete, tested (100 tests passing)
+and released as `v0.3.0`.
 
 ---
 
@@ -15,6 +15,14 @@ continuation addressed the next set of documented reconciliation, integrity,
 profile and updater issues, re-ran the full suite, built the Flatpak, and
 released `0.2.6`.
 
+A later UI pass (2026-12-31) replaced the dark VStanced-style skin with the
+**Ledger Paper** identity: warm cream ramp, ink text, vermilion accent,
+Newsreader headings, IBM Plex Mono figures, quieter labels/tags, underline
+period tabs and a balance-bar moment in the Overview card. The theme key
+`vstanced` is retained for existing databases; its display label is
+`Ledger Paper`. `static/fonts/` now bundles Newsreader and IBM Plex Mono.
+All 100 tests still pass; `docs/screenshots/` were refreshed.
+
 ---
 
 ## 2. Current test and build state
@@ -22,7 +30,7 @@ released `0.2.6`.
 Full suite:
 
 ```text
-Ran 100 tests in 4.470s
+Ran 100 tests in 5.8s
 OK
 ```
 
@@ -42,8 +50,8 @@ tests/test_audit_remaining_fixes.py     # 0.2.6 regression fixes
 Local bundle built successfully:
 
 ```text
-dist/NumDen-0.2.6-x86_64.flatpak
-sha256: 5ee736f1fc4aec1949621f0389fd356b2d72d36cf00257a419679cf2f9f8e7de
+dist/NumDen-0.3.0-x86_64.flatpak
+sha256: f7eff7a34e0fe7addc714c38dc0dd386ea0d03ce1ffa483a739ad953b350c370
 ```
 
 ---
@@ -174,13 +182,14 @@ The following remain documented in `docs/ai-handover/KNOWN_ISSUES.md`:
 
 ## 7. Release state
 
-- Version: `0.2.6`
-- Tag: `v0.2.6`
+- Version: `0.3.0`
+- Tag: `v0.3.0`
 - Release assets:
-  - `NumDen-0.2.6-x86_64.flatpak`
-  - `NumDen-0.2.6-x86_64.flatpak.sha256`
-- Release URL: `https://github.com/edd90k/numden/releases/tag/v0.2.6`
-- Local bundle: `dist/NumDen-0.2.6-x86_64.flatpak`
+  - `NumDen-0.3.0-x86_64.flatpak`
+  - `NumDen-0.3.0-x86_64.flatpak.sha256`
+- Release URL: `https://github.com/edd90k/numden/releases/tag/v0.3.0`
+- Local bundle: `dist/NumDen-0.3.0-x86_64.flatpak`
+- Local sha256: `f7eff7a34e0fe7addc714c38dc0dd386ea0d03ce1ffa483a739ad953b350c370`
 
 ---
 

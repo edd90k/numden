@@ -2,6 +2,22 @@
 
 All notable changes to NumDen are recorded here. Releases use `vX.Y.Z` tags.
 
+## 0.3.0 — 2026-12-31
+
+- Reworked the interface around a ledger-paper direction: warm cream neutral
+  ramp, ink text, one vermilion accent, serif display headings, IBM Plex Mono
+  figures and a consistent 4px spacing rhythm.
+- Removed hue gradients, colored glows and color washes across every theme;
+  quieted category tags to neutral pills with small status dots.
+- Replaced uppercase monospaced labels and pill navigation with sentence-case
+  labels and underlined ledger tabs; aligned icon sizes at 16px / 1.5 stroke.
+- Added a balance bar in the Overview left-over card and a double ledger rule
+  under the two key figures (left over and estimated tax).
+- Kept the `vstanced` theme key for existing databases; its display label is
+  now **Ledger Paper**. Other theme keys and labels are unchanged.
+- Added bundled offline Newsreader and IBM Plex Mono fonts; refreshed docs
+  screenshots and setup/footer copy.
+
 ## 0.2.6 — 2026-12-24
 
 - Deduplicated overlapping Etsy Direct Checkout and monthly statement sales by

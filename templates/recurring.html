@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import pencil_icon, trash_icon %}
 {% block title %}Recurring expenses · NumDen{% endblock %}
 
 {% block content %}
@@ -10,7 +11,7 @@
     <p class="page-sub">Monthly bills and subscriptions (Shopify plan, domain, insurance…). Post each one into the ledger once a month.</p>
   </div>
   <div class="head-actions">
-    <a class="btn btn--accent" href="{{ url_for('new_recurring') }}">+ Add recurring expense</a>
+    <a class="btn btn--accent" href="{{ url_for('new_recurring') }}">Add recurring expense</a>
   </div>
 </div>
 
@@ -56,12 +57,10 @@
                   <button class="btn btn--sm btn--accent" type="submit">Post this month</button>
                 </form>
               {% endif %}
-              <a class="icon-btn" href="{{ url_for('edit_recurring', recurring_id=r.id) }}" title="Edit recurring expense" aria-label="Edit {{ r.name }}">
-                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
-              </a>
+              <a class="icon-btn" href="{{ url_for('edit_recurring', recurring_id=r.id) }}" title="Edit recurring expense" aria-label="Edit {{ r.name }}">{{ pencil_icon() }}</a>
               <form method="post" action="{{ url_for('delete_recurring', recurring_id=r.id) }}" data-confirm="Delete this recurring template? Already posted expenses stay in the ledger.">
                 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <button class="icon-btn icon-btn--danger" type="submit" title="Delete recurring expense" aria-label="Delete {{ r.name }}">×</button>
+                <button class="icon-btn icon-btn--danger" type="submit" title="Delete recurring expense" aria-label="Delete {{ r.name }}">{{ trash_icon() }}</button>
               </form>
             </td>
           </tr>
@@ -73,7 +72,7 @@
       <div class="empty__mark" aria-hidden="true">↻</div>
       <h3>No recurring expenses yet</h3>
       <p>Add regular bills like your Shopify plan or domain renewal, then post them with one click each month.</p>
-      <div class="empty__actions"><a class="btn btn--accent" href="{{ url_for('new_recurring') }}">+ Add recurring expense</a></div>
+      <div class="empty__actions"><a class="btn btn--accent" href="{{ url_for('new_recurring') }}">Add recurring expense</a></div>
     </div>
   {% endif %}
 </div>
